@@ -1,0 +1,1788 @@
+---
+title: "Exercise rejuvenates microglia in the aged brain"
+author: "Solal Chauquet"
+date: "2022-12-13"
+output: html_document
+---
+
+
+```{r libraries}
+library(Seurat)
+library(scater)
+library(dittoSeq)
+library(cowplot)
+library(scProportionTest)
+library(Nebulosa)
+library(scran)
+library(tidyverse)
+library(gprofiler2)
+library(biomaRt)
+library(ggrepel)
+library(ggvenn)
+library(eulerr)
+library(ggpmisc)
+```
+
+```{r load data}
+load('../Data/CellTypeNoFemaleEnvironment.RData')
+```
+
+```{r cell type identification}
+astrocytesMarkers <- FeaturePlot(agg.seurat, c('Gfap', 'Slc1a3', 'Slc1a2', 'Glul', 'S100b', 'Aldoc', 'Aqp4'))
+oligoMarkers <- FeaturePlot(agg.seurat, c('Olig1', 'Cldn11', 'Mbp', 'Mog', 'Sox10'))
+opcMarkers <- FeaturePlot(agg.seurat, c('Pdgfra', 'Olig2', 'Cspg4', 'Ptgds'))
+npcMarkers <- FeaturePlot(agg.seurat, c('Meg3', 'Nhlh2', 'Rtn1', 'Gap43', 'Dcx', 'Neurod1'))
+mglMarkers <- FeaturePlot(agg.seurat, c('Cx3cr1', 'Tmem119', 'Itgam', 'Ptprc', 'Aif1', 'Adgre1', 'Cd68'))
+endoMarkers <- FeaturePlot(agg.seurat, c('Tek','Vwf', 'Klf4', 'Esam', 'Cd151','Cdh5','Kdr','Cldn5'))
+periMarkers <- FeaturePlot(agg.seurat, c('Acta2', 'Des', 'Cspg4', 'Enpep', 'Rgs5',  'Cd248','Kcnj8', 'Pdgfrb', 'Abcc9'))
+TcellMarkers <- FeaturePlot(agg.seurat, c("Trbc2", "Trac", "Cd3d", "Cd3g", 'Cd3d', 'Cd28'))
+```
+
+```{r Sup fig 1}
+UMAP <- plotUMAP(agg, colour_by = 'cell_type', ) +
+  scale_color_manual(values = col) + theme(legend.title = element_blank(), 
+                                          legend.text = element_text(size = ft_size),
+                                          axis.line = element_line(size = .8),
+                                          axis.text = element_text(size=text_size),
+                                          axis.title = element_text(size = text_size),) +
+  guides(color = guide_legend(override.aes = list(size=5, alpha = 1)))
+
+detected <- plotUMAP(agg, colour_by = 'detected') + scale_color_continuous(name = 'Number of unique genes',
+                                                                           type = 'viridis')
+totalGenes <- plotUMAP(agg, colour_by = 'sum') + scale_color_continuous(name = 'Number of Detected Genes',
+                                                                        type = 'viridis')
+mitochondria <- plotUMAP(agg, colour_by = 'subsets_Mito_percent') + scale_color_continuous(name = 'Percentage of mitochondrial genes',
+                                                                                           type = 'viridis')
+supFig1 <- plot_grid(UMAP, mitochondria, detected, totalGenes, nrow = 2)
+ggsave(supFig1, filename = '../Results/Clean/SupFigure1.pdf', width = 14, height = 14)
+```
+
+```{r Figure 1}
+ft_size <- 15
+title_size <-  ft_size
+text_size <- 12
+col <- c('#93B5C6','#BA2D0B','#26823B','#A17C6B','#F0CF65','#124E78','#8D6B94','#13293D','#F8BDC4')
+#Create plot A:
+A <- plotUMAP(agg, colour_by = 'cell_type', ) +
+  scale_color_manual(values = col) + theme(legend.title = element_blank(), 
+                                          legend.text = element_text(size = ft_size),
+                                          legend.position = 'None',axis.line = element_line(size = .8),
+                                          axis.text = element_text(size=text_size),
+                                          axis.title = element_text(size = text_size),) +
+  guides(color = guide_legend(override.aes = list(size=5, alpha = 0.1)))
+#Create plot B:
+astro  <- plotUMAP(agg, colour_by = 'Aldoc') +
+    ggtitle('Astrocyte') + theme(plot.title = element_text(hjust = 0.5, colour = col[1],face = 'plain', size = title_size),
+                                 axis.text = element_text(size=text_size),
+                                 legend.text = element_text(size=text_size),
+                                 legend.title = element_text(size=text_size))
+endo <- plotUMAP(agg, colour_by = 'Cldn5') +
+    ggtitle('Endothelial cell') + theme(plot.title = element_text(hjust = 0.5, colour = col[2],face = 'plain', size = title_size),
+                                        axis.text = element_text(size=text_size),
+                                        legend.text = element_text(size=text_size),
+                                        legend.title = element_text(size=text_size))
+mglplt <- plotUMAP(agg, colour_by = 'Tmem119') +
+  ggtitle('Microglia') + theme(plot.title = element_text(hjust = 0.5, colour = col[3],face = 'plain', size = title_size),
+                               axis.text = element_text(size=text_size),
+                               legend.text = element_text(size=text_size),
+                               legend.title = element_text(size=text_size))
+npc <- plotUMAP(agg, colour_by = 'Gap43') +
+    ggtitle('NPC') + theme(plot.title = element_text(hjust = 0.5, colour = col[4],face = 'plain', size = title_size),
+                           axis.text = element_text(size=text_size),
+                           legend.text = element_text(size=text_size),
+                           legend.title = element_text(size=text_size))
+oligo <- plotUMAP(agg, colour_by = 'Olig1') +
+    ggtitle('Oligodendrocyte') + theme(plot.title = element_text(hjust = 0.5, colour = col[5],face = 'plain', size = title_size),
+                                       axis.text = element_text(size=text_size),
+                                       legend.text = element_text(size=text_size),
+                                       legend.title = element_text(size=text_size))
+opc <- plotUMAP(agg, colour_by = 'Pdgfra') +
+    ggtitle('OPC') + theme(plot.title = element_text(hjust = 0.5, colour = col[6],face = 'plain', size = title_size),
+                           axis.text = element_text(size=text_size),
+                           legend.text = element_text(size=text_size),
+                           legend.title = element_text(size=text_size))
+pericyte <- plotUMAP(agg, colour_by = 'Abcc9') +
+    ggtitle('Pericyte') + theme(plot.title = element_text(hjust = 0.5, colour = col[7],face = 'plain', size = title_size),
+                                axis.text = element_text(size=text_size),
+                                legend.text = element_text(size=text_size),
+                                legend.title = element_text(size=text_size))
+tcell <- plotUMAP(agg, colour_by = 'Trbc2') +
+    ggtitle('T-cell') + theme(plot.title = element_text(hjust = 0.5, colour = col[8],face = 'plain', size = title_size),
+                              axis.text = element_text(size=text_size),
+                              legend.text = element_text(size=text_size),
+                              legend.title = element_text(size=text_size))
+B <- plot_grid(astro, endo, mglplt, npc, oligo, opc, pericyte, tcell, nrow = 4)
+#Create plot C:
+C <- dittoBarPlot(agg.seurat, var = "cell_type", group.by = "Experimental_Group", main = '')
+C <- ggplot(C$data, aes(y=percent, x = factor(grouping,levels = c('Young_R2', 'Aged_NR2', 'Aged_R2' )))) +
+  geom_bar(aes(fill = label, col = I('black')), stat = "identity", alpha = 0.8) +
+  scale_fill_manual(values = col) +
+  xlab('') + ylab('') +
+  theme_classic()+
+  theme(legend.position = "left", legend.text = element_text(size = ft_size),
+        axis.line = element_line(size = .8),
+        axis.text = element_text(size=ft_size)) +
+  scale_x_discrete(labels=c("Aged_NR2" = "Aged SED", "Aged_R2" = "Aged RUN", "Young_R2" = "Young SED")) +
+  guides(fill=guide_legend(title=""))
+#Create plot D:
+prop_young.aged.non.runner <- sc_utils(agg.seurat)
+prop_young.aged.runner <- sc_utils(agg.seurat)
+prop_aged.runner.aged.non.runner <- sc_utils(agg.seurat)
+
+prop_young.aged.non.runner <- permutation_test(
+ prop_young.aged.non.runner, cluster_identity = "cell_type",
+ sample_1 = "Young_R2", sample_2 = "Aged_NR2",n_permutations = 1000,
+ sample_identity = "Experimental_Group"
+)
+prop_young.aged.runner <- permutation_test(
+ prop_young.aged.runner, cluster_identity = "cell_type",
+ sample_1 = "Young_R2", sample_2 = "Aged_R2",n_permutations = 1000,
+ sample_identity = "Experimental_Group"
+)
+prop_aged.runner.aged.non.runner <- permutation_test(
+ prop_aged.runner.aged.non.runner, cluster_identity = "cell_type",
+ sample_1 = "Aged_R2", sample_2 = "Aged_NR2",n_permutations = 1000,
+ sample_identity = "Experimental_Group"
+)
+
+order <- c('Unidentified', 'T-cell', 'Pericytes', 'OPC', 'Oligodendrocytes', 'NPC', 'Microglia', 'Endothelial cell', 'Astrocytes')
+prop_young.aged.non.runner@results$permutation$clusters <- factor(prop_young.aged.non.runner@results$permutation$clusters,
+                                                                  levels = order)
+d1 <- permutation_plot(prop_young.aged.non.runner, order_clusters = F, log2FD_threshold = log2(2)) + ggtitle('Young SED VS Aged SED') +
+  theme(legend.position = '',
+        plot.title = element_text(hjust = 0.5), 
+        axis.text.y = element_text(size=ft_size, colour = rev(col)),
+        axis.text.x = element_text(size=text_size),
+        axis.title.x = element_text(size = text_size),
+        plot.margin = unit(c(0, .3, 0, -.1), "cm")) + ylab('Observed log2 FD') + xlab('') + ylim(-2,9)
+
+prop_young.aged.runner@results$permutation$clusters <- factor(prop_young.aged.runner@results$permutation$clusters, 
+                                                              levels = order)
+d2 <- permutation_plot(prop_young.aged.runner, order_clusters = F, log2FD_threshold = log2(2)) + ggtitle('Young SED VS Aged RUN') + 
+  theme(legend.position = '',
+        plot.title = element_text(hjust = 0.5),
+        axis.text.y = element_text(colour = 'white', size = 2),
+        axis.text.x = element_text(size=text_size),
+        axis.title.x = element_text(size = text_size)) + 
+  ylab('Observed log2 FD') + xlab('') +  ylim(-2,9)
+
+prop_aged.runner.aged.non.runner@results$permutation$clusters <-  factor(prop_aged.runner.aged.non.runner@results$permutation$clusters, 
+                                                                         levels = order)
+
+d3 <- permutation_plot(prop_aged.runner.aged.non.runner, order_clusters = F, log2FD_threshold = log2(2)) + ggtitle('Aged RUN VS Aged SED') + 
+  theme(legend.position = '',
+        plot.title = element_text(hjust = 0.5),
+        axis.text.y = element_text(colour = 'white', size = 2.5),
+        axis.text.x = element_text(size=text_size),
+        axis.title.x = element_text(size = text_size)) +
+  ylab('Observed log2 FD') + xlab('') + ylim(-2,9)
+D <- plot_grid(d1, d2, d3, nrow = 1,rel_widths = c(1,.8,.8))
+
+#Group all the plots:
+AC <- plot_grid(A, C + theme(legend.position = 'right'), nrow = 2, labels = c('a','b'), label_size = 20)
+ABC <- plot_grid(AC, B, nrow = 1, labels = c('','','c'), rel_widths = c(1,1), rel_heights = c(1,.1,1), label_size = 20)
+ABCD <- plot_grid(ABC,'',D, nrow = 3,ncol = 1, rel_heights = c(1,.05,.5), labels = c('','','d'), label_size = 20)
+ggsave(ABCD, filename = '../Results/Clean/Figure1.pdf', width = 12, height = 14, dpi = 300, units = 'in')
+```
+
+```{r Figure 2 }
+# Color for each cell:
+col <- c('#93B6C7', '#26823B','#F0CF65', '#BA2D0D')
+# Get astrocytes:
+astro <- agg[,which(agg$cell_type == 'Astrocytes')]
+#pathway enrichment:
+astro_reactome_results_yr2 <- gost(query = astro_all_test_yr2_filtered$external_gene_name,organism = "mmusculus",
+                                   correction_method = 'bonferroni', significant = T, sources=c('WP'), 
+                                   domain_scope = 'custom', custom_bg = rownames(astro))
+astro_reactome_results_yr2$result$dataset <- 'young VS aged runner'
+
+astro_reactome_results_ynr2 <- gost(query = astro_all_test_ynr2_filtered$external_gene_name,organism = "mmusculus",
+                                    correction_method = 'bonferroni', significant = T, sources=c('WP'),
+                                    domain_scope = 'custom', custom_bg = rownames(astro))
+astro_reactome_results_ynr2$result$dataset <- 'young VS aged non-runner'
+
+astro_reactome_results_r2nr2 <- gost(query = astro_all_test_r2nr2_filtered$external_gene_name,organism = "mmusculus",
+                                     correction_method = 'bonferroni', significant = T, sources=c('WP'),
+                                     domain_scope = 'custom', custom_bg = rownames(astro))
+astro_reactome_results_r2nr2$result$dataset <- 'Aged runner VS Aged non-runner'
+
+astro_pathways <- rbind(astro_reactome_results_yr2$result,
+                        astro_reactome_results_ynr2$result,
+                        astro_reactome_results_r2nr2$result)
+
+# astro_pathways <- astro_pathways %>% filter(term_name %in% c('PPAR signaling pathway', 'Selenium Micronutrient Network', 'Oxidative phosphorylation', 'Electron Transport Chain'))
+# astro_pathways$term_name <- factor(astro_pathways$term_name, levels = c('PPAR signaling pathway', 'Selenium Micronutrient Network', 'Oxidative phosphorylation', 'Electron Transport Chain'))
+#Create figure 2 C
+#Get young aged non runner dataset:
+LFC_astro_young_aged_non_runner <- astro_all_test_ynr2_filtered %>% dplyr::select(external_gene_name, p_val, avg_log2FC)
+colnames(LFC_astro_young_aged_non_runner) <- c('external_gene_name', paste0(colnames(LFC_astro_young_aged_non_runner)[2:3],'_Young_Aged_Non_Runner'))
+#Get young, aged runner dataset:
+LFC_astro_young_aged_runner <- astro_all_test_yr2[which(rownames(astro_all_test_yr2) %in% astro_all_test_ynr2_filtered$external_gene_name),]
+LFC_astro_young_aged_runner$external_gene_name <- rownames(LFC_astro_young_aged_runner)
+LFC_astro_young_aged_runner <- LFC_astro_young_aged_runner %>% dplyr::select(external_gene_name, p_val, avg_log2FC)
+colnames(LFC_astro_young_aged_runner) <- c('external_gene_name', paste0(colnames(LFC_astro_young_aged_runner)[2:3],'_Young_Aged_Runner'))
+
+#Get the Aged runner Aged Non runner dataset:
+LFC_astro_aged_runner_aged_non_runner <- astro_all_test_r2nr2[which(rownames(astro_all_test_r2nr2) %in% astro_all_test_ynr2_filtered$external_gene_name),]
+LFC_astro_aged_runner_aged_non_runner$external_gene_name <- rownames(LFC_astro_aged_runner_aged_non_runner)
+LFC_astro_aged_runner_aged_non_runner <- LFC_astro_aged_runner_aged_non_runner %>% dplyr::select(external_gene_name, p_val, avg_log2FC)
+colnames(LFC_astro_aged_runner_aged_non_runner) <- c('external_gene_name', paste0(colnames(LFC_astro_aged_runner_aged_non_runner)[2:3],'_Aged_Runner_Aged_Non_Runner'))
+
+LFC_graph_Astro <- left_join(left_join(LFC_astro_young_aged_non_runner, LFC_astro_young_aged_runner, by = 'external_gene_name'), LFC_astro_aged_runner_aged_non_runner, by = 'external_gene_name')
+my.formula <- y ~ x
+Aastro <- ggplot(LFC_graph_Astro, aes(x = avg_log2FC_Young_Aged_Non_Runner, y = avg_log2FC_Young_Aged_Runner)) +
+  geom_point(col = '#C7B3D6') +
+  geom_smooth(method = 'lm') +
+  geom_abline(intercept = 0, col = 'dark red') +
+  geom_vline(xintercept = 0, linetype = "dashed") + geom_hline(yintercept =  0, linetype = "dashed") +
+  theme_linedraw() +xlab('Log FoldChange between\nYoung SED and Aged SED') + ylab('Log FoldChange between\nYoung SED and Aged RUN') +
+  stat_poly_eq(formula = my.formula, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE) +
+  ggtitle('Astrocytes') +
+  theme(plot.title = element_text(colour = col[[1]])) + xlim(-13,2) + ylim(-16,4)
+
+# Get oligodendrocytes:
+oligo <- agg[,which(agg$cell_type == 'Oligodendrocytes')]
+#pathway enrichment:
+oligo_reactome_results_yr2 <- gost(query = oligo_all_test_yr2_filtered$external_gene_name,
+                                   organism = "mmusculus",correction_method = 'bonferroni', 
+                                   significant = T, sources=c('WP'), domain_scope = 'custom', 
+                                   custom_bg = rownames(oligo))
+oligo_reactome_results_yr2$result$dataset <- 'young VS aged runner'
+  
+oligo_reactome_results_ynr2 <- gost(query = oligo_all_test_ynr2_filtered$external_gene_name,
+                                    organism = "mmusculus",correction_method = 'bonferroni', 
+                                    significant = T, sources=c('WP'),domain_scope = 'custom', 
+                                    custom_bg = rownames(oligo))
+oligo_reactome_results_ynr2$result$dataset <- 'young VS aged non-runner'
+
+oligo_reactome_results_r2nr2 <- gost(query = oligo_all_test_r2nr2_filtered$external_gene_name,
+                                     organism = "mmusculus",correction_method = 'bonferroni',
+                                     significant = T, sources=c('WP'),domain_scope = 'custom',
+                                     custom_bg = rownames(oligo))
+oligo_reactome_results_r2nr2$result$dataset <- 'Aged runner VS Aged non-runner'
+
+oligo_pathways <- rbind(oligo_reactome_results_yr2$result,
+                        oligo_reactome_results_ynr2$result,
+                        oligo_reactome_results_r2nr2$result)
+
+oligo_pathways <- oligo_pathways %>% filter(term_name != 'WIKIPATHWAYS')
+
+#Get young aged non runner dataset:
+LFC_oligo_young_aged_non_runner <- oligo_all_test_ynr2_filtered %>% dplyr::select(external_gene_name, p_val, avg_log2FC)
+colnames(LFC_oligo_young_aged_non_runner) <- c('external_gene_name', paste0(colnames(LFC_oligo_young_aged_non_runner)[2:3],'_Young_Aged_Non_Runner'))
+
+#Get young, aged runner dataset:
+LFC_oligo_young_aged_runner <- oligo_all_test_yr2[which(rownames(oligo_all_test_yr2) %in% oligo_all_test_ynr2_filtered$external_gene_name),]
+LFC_oligo_young_aged_runner$external_gene_name <- rownames(LFC_oligo_young_aged_runner)
+LFC_oligo_young_aged_runner <- LFC_oligo_young_aged_runner %>% dplyr::select(external_gene_name, p_val, avg_log2FC)
+colnames(LFC_oligo_young_aged_runner) <- c('external_gene_name', paste0(colnames(LFC_oligo_young_aged_runner)[2:3],'_Young_Aged_Runner'))
+#Get the Aged runner Aged Non runner dataset:
+LFC_oligo_aged_runner_aged_non_runner <- oligo_all_test_r2nr2[which(rownames(oligo_all_test_r2nr2) %in% oligo_all_test_ynr2_filtered$external_gene_name),]
+LFC_oligo_aged_runner_aged_non_runner$external_gene_name <- rownames(LFC_oligo_aged_runner_aged_non_runner)
+LFC_oligo_aged_runner_aged_non_runner <- LFC_oligo_aged_runner_aged_non_runner %>% dplyr::select(external_gene_name, p_val, avg_log2FC)
+colnames(LFC_oligo_aged_runner_aged_non_runner) <- c('external_gene_name', paste0(colnames(LFC_oligo_aged_runner_aged_non_runner)[2:3],'_Aged_Runner_Aged_Non_Runner'))
+LFC_graph_Oligo <- left_join(left_join(LFC_oligo_young_aged_non_runner, LFC_oligo_young_aged_runner, by = 'external_gene_name'), LFC_oligo_aged_runner_aged_non_runner, by = 'external_gene_name')
+LFC_graph_Oligo <- LFC_graph %>% dplyr::filter(external_gene_name != 'Igkc')
+
+Aoligo <- ggplot(LFC_graph_Oligo, aes(x = avg_log2FC_Young_Aged_Non_Runner, y = avg_log2FC_Young_Aged_Runner)) +
+  geom_point(col = '#C7B3D6') +
+  geom_smooth(method = 'lm') +
+  geom_abline(intercept = 0, col = 'dark red') +
+  geom_vline(xintercept = 0, linetype = "dashed") + geom_hline(yintercept =  0, linetype = "dashed") +
+  theme_linedraw() +xlab('Log FoldChange between\nYoung SED and Aged SED') + ylab('Log FoldChange between\nYoung SED and Aged RUN') +
+  stat_poly_eq(formula = my.formula, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE) +
+  ggtitle('Oligodendrocytes')+
+  theme(plot.title = element_text(colour = col[[3]])) + xlim(-13,2) + ylim(-16,4)
+# Get endothelial cells:
+endo <- agg[,which(agg$cell_type == 'Endothelial cell')]
+#pathway enrichment:
+endo_reactome_results_yr2 <- gost(query = endo_all_test_yr2_filtered$external_gene_name,
+                                   organism = "mmusculus",correction_method = 'bonferroni', 
+                                   significant = T, sources=c('WP'), domain_scope = 'custom', 
+                                   custom_bg = rownames(endo))
+endo_reactome_results_yr2$result$dataset <- 'young VS aged runner'
+  
+endo_reactome_results_ynr2 <- gost(query = endo_all_test_ynr2_filtered$external_gene_name,
+                                    organism = "mmusculus",correction_method = 'bonferroni', 
+                                    significant = T, sources=c('WP'),domain_scope = 'custom', 
+                                    custom_bg = rownames(endo))
+endo_reactome_results_ynr2$result$dataset <- 'young VS aged non-runner'
+
+endo_reactome_results_r2nr2 <- gost(query = endo_all_test_r2nr2_filtered$external_gene_name,
+                                     organism = "mmusculus",correction_method = 'bonferroni',
+                                     significant = T, sources=c('WP'),domain_scope = 'custom',
+                                     custom_bg = rownames(endo))
+endo_reactome_results_r2nr2$result$dataset <- 'Aged runner VS Aged non-runner'
+endo_pathways <- rbind(endo_reactome_results_yr2$result,
+                        endo_reactome_results_ynr2$result,
+                        endo_reactome_results_r2nr2$result)
+endo_pathways <- endo_pathways %>% filter(term_name != 'WIKIPATHWAYS')
+
+#Get young aged non runner dataset:
+LFC_endo_young_aged_non_runner <- endo_all_test_ynr2_filtered %>% dplyr::select(external_gene_name, p_val, avg_log2FC)
+colnames(LFC_endo_young_aged_non_runner) <- c('external_gene_name', paste0(colnames(LFC_endo_young_aged_non_runner)[2:3],'_Young_Aged_Non_Runner'))
+#Get young, aged runner dataset:
+LFC_endo_young_aged_runner <- endo_all_test_yr2[which(rownames(endo_all_test_yr2) %in% endo_all_test_ynr2_filtered$external_gene_name),]
+LFC_endo_young_aged_runner$external_gene_name <- rownames(LFC_endo_young_aged_runner)
+LFC_endo_young_aged_runner <- LFC_endo_young_aged_runner %>% dplyr::select(external_gene_name, p_val, avg_log2FC)
+colnames(LFC_endo_young_aged_runner) <- c('external_gene_name', paste0(colnames(LFC_endo_young_aged_runner)[2:3],'_Young_Aged_Runner'))
+# Get the Aged runner Aged Non runner dataset:
+LFC_endo_aged_runner_aged_non_runner <- endo_all_test_r2nr2[which(rownames(endo_all_test_r2nr2) %in% endo_all_test_ynr2_filtered$external_gene_name),]
+LFC_endo_aged_runner_aged_non_runner$external_gene_name <- rownames(LFC_endo_aged_runner_aged_non_runner)
+LFC_endo_aged_runner_aged_non_runner <- LFC_endo_aged_runner_aged_non_runner %>% dplyr::select(external_gene_name, p_val, avg_log2FC)
+colnames(LFC_endo_aged_runner_aged_non_runner) <- c('external_gene_name', paste0(colnames(LFC_endo_aged_runner_aged_non_runner)[2:3],'_Aged_Runner_Aged_Non_Runner'))
+
+LFC_graph_endo <- left_join(left_join(LFC_endo_young_aged_non_runner, LFC_endo_young_aged_runner, by = 'external_gene_name'), LFC_endo_aged_runner_aged_non_runner, by = 'external_gene_name')
+
+Aendo <- ggplot(LFC_graph_endo, aes(x = avg_log2FC_Young_Aged_Non_Runner, y = avg_log2FC_Young_Aged_Runner)) +
+  geom_point(col = '#C7B3D6') +
+  geom_smooth(method = 'lm') +
+  geom_abline(intercept = 0, col = 'dark red') +
+  geom_vline(xintercept = 0, linetype = "dashed") + geom_hline(yintercept =  0, linetype = "dashed") +
+  theme_linedraw() +xlab('Log FoldChange between\nYoung SED and Aged SED') + ylab('Log FoldChange between\nYoung SED and Aged RUN') +
+  stat_poly_eq(formula = my.formula, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE) +
+  ggtitle('Endothelial cells') +
+  theme(plot.title = element_text(color = col[[4]])) + xlim(-13,2) + ylim(-16,4)
+# Get microglia:
+Idents(mgl.seurat) <- mgl.seurat$Experimental_Group
+mglYoungNonRunner <- FindMarkers(mgl.seurat,logfc.threshold = 0,ident.1 = 'Young_R2',
+                                 ident.2 = 'Aged_NR2',min.pct = 0, min.diff.pct = 0)
+mglYoungRunner <- FindMarkers(mgl.seurat,logfc.thrzeshold = 0,ident.1 = 'Young_R2',
+                              ident.2 = 'Aged_R2',min.pct = 0, min.diff.pct = 0)
+mglRunnerNonRunner <- FindMarkers(mgl.seurat,logfc.threshold = 0,ident.1 = 'Aged_R2',
+                                  ident.2 = 'Aged_NR2',min.pct = 0, min.diff.pct = 0)
+
+youngAgedNonRunner <- markers_adult_old_filtered %>% dplyr::select(gene, avg_log2FC, p_val_adj)
+#Change the columns for something recognizable. (while keeping gene for merger later)
+colnames(youngAgedNonRunner) <- paste(colnames(youngAgedNonRunner), 'youngAgedNonRunner', sep = '_')
+colnames(youngAgedNonRunner)[1] <- 'gene'
+#Get those genes from the Aged Runner/Aged non runner comparison:
+agedRunnerAgedNonRunner <- markers_runner_non_runner %>% dplyr::filter(gene %in% youngAgedNonRunner$gene) %>% dplyr::select(gene, avg_log2FC, p_val_adj)
+#Change the columns for something recognizable. (while keeping gene for merger later)
+colnames(agedRunnerAgedNonRunner) <- paste(colnames(agedRunnerAgedNonRunner), 'agedRunnerAgedNonRunner', sep = '_')
+colnames(agedRunnerAgedNonRunner)[1] <- 'gene'
+#Get those genes from the Young/Aged Runner comparison:
+youngAgedRunner <- markers_adult_runner %>% filter(gene %in% youngAgedNonRunner$gene) %>% dplyr::select(gene, avg_log2FC, p_val_adj)
+#Change the columns for something recognizable. (while keeping gene for merger later)
+colnames(youngAgedRunner) <- paste(colnames(youngAgedRunner), 'youngAgedRunner', sep = '_')
+colnames(youngAgedRunner)[1] <- 'gene'
+
+df_micro <- left_join(left_join(youngAgedNonRunner, agedRunnerAgedNonRunner, by = 'gene'), youngAgedRunner, by ='gene')
+m <- lm(df_micro$avg_log2FC_youngAgedRunner ~ df_micro$avg_log2FC_youngAgedNonRunner)
+eq <- paste0('y = ', format(unname(coef(m)[2]), digits = 3),'x',' ± ',
+             format(unname(summary(m)$coefficients[2,][2]), digits = 2))
+
+summary(lm(df_micro$avg_log2FC_youngAgedRunner ~ df_micro$avg_log2FC_youngAgedNonRunner))
+Amicroglia <- ggplot(df_micro, aes(x = avg_log2FC_youngAgedNonRunner, y = avg_log2FC_youngAgedRunner)) +
+  geom_point(col = '#C7B3D6') +
+  geom_smooth(method = 'lm') +
+  geom_abline(intercept = 0, col = 'dark red') +
+  stat_poly_eq(formula = my.formula, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE) +
+  geom_vline(xintercept = 0, linetype = "dashed") + geom_hline(yintercept =  0, linetype = "dashed") +
+  theme_linedraw() +xlab('Log FoldChange between\nYoung SED and Aged SED') + ylab('Log FoldChange between\nYoung SED and Aged RUN') +
+    ggtitle('Microglia') +
+  theme(plot.title = element_text(color = col[[2]])) + xlim(-13,2) + ylim(-16,4)
+
+micro_reactome_results_yr2 <- gost(query = markers_adult_runner_filter$gene,organism = "mmusculus",
+correction_method = 'bonferroni', significant = TRUE, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+micro_reactome_results_yr2$result$dataset <- 'young VS aged runner'
+
+micro_reactome_results_ynr2 <- gost(query = youngAgedNonRunner$gene,organism = "mmusculus",
+correction_method = 'bonferroni', significant = TRUE, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+micro_reactome_results_ynr2$result$dataset <- 'young VS aged non-runner'
+
+micro_reactome_results_r2nr2 <- gost(query = markers_runner_non_runner_filtered$gene,organism = "mmusculus",
+correction_method = 'bonferroni', significant = TRUE, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+micro_reactome_results_r2nr2$result$dataset <- 'Aged runner VS Aged non-runner'
+micro_pathways <- rbind(micro_reactome_results_yr2$result,
+                        micro_reactome_results_ynr2$result,
+                        micro_reactome_results_r2nr2$result)
+
+micro_pathways <- micro_pathways %>% filter(term_name != 'WIKIPATHWAYS')
+
+#Get all the pathways together
+endo_pathways$cell <- 'Endothelial cells'
+oligo_pathways$cell <- 'Oligodendrocytes'
+astro_pathways$cell <- 'Astrocytes'
+micro_pathways$cell <- 'Microglia'
+all_pathways <- rbind(endo_pathways, oligo_pathways, astro_pathways, micro_pathways)
+
+# Figure 2A
+df <- data.frame(
+  cell_type = c(rep('Astrocytes', 3), rep('Oligodendrocytes', 3), rep('Endothelial cells', 3), rep('Microglia', 3)),
+  condition = rep(c('Young SED VS Aged SED', 'Young SED VS Aged RUN', 
+                'Shared between\ncomparisons'), 4),
+  nbDEG = c((107-27), (60-27), 27,
+            (333-197), (280-197), 197,
+            (65-45), (110-45), 45,
+            c(239-22, 25-22, 22)))
+df$cell_type <- factor(df$cell_type, levels = c('Astrocytes', 'Endothelial cells', 'Oligodendrocytes', 'Microglia'))
+p <- ggplot(df, aes(y= cell_type, x = nbDEG, fill = condition)) +
+  geom_bar(stat = 'identity', col = 'black') +
+  theme_linedraw() + xlab('') + ylab('Number of DEG between conditions') +
+  guides(fill=guide_legend(title="")) +
+  scale_fill_manual(values = c('white', '#C7B3D6', '#BBDDDD')) +
+  theme(legend.position = 'right',
+        axis.text.x = element_text(size = ft_size),
+        legend.text = element_text(size = 12, margin = margin(t = 10)),
+        axis.title.y = element_text(size = 14),
+        legend.spacing = unit(1.0, 'cm'))
+# Figure 2B
+all_pathways$dataset[which(all_pathways$dataset == 'young VS aged non-runner')] <- 'Young SED VS Aged SED'
+all_pathways$dataset[which(all_pathways$dataset == 'young VS aged runner')] <- 'Young SED VS Aged RUN'
+
+all_pathways$cell <- factor(all_pathways$cell, levels = c('Astrocytes','Endothelial cells','Oligodendrocytes', 'Microglia'))
+allPathwaysPlot <- ggplot(all_pathways %>% filter(dataset %in% c('Young SED VS Aged SED', 
+                                                                 'Young SED VS Aged RUN'))) +
+  geom_bar(aes(x = -log10(p_value), y = term_name, fill = cell),
+           alpha = .8, stat="identity", col = 'black') +
+  facet_wrap(~dataset) +
+  geom_vline(xintercept = -log10(0.05), lty = 'dashed', col = 'black') +
+  scale_fill_manual(values = c(col[1], col[4], col[3], col[2])) +
+  theme_linedraw() +ylab('') + theme(legend.position = 'bottom', legend.title = element_blank()) +
+  theme(strip.background =element_rect(fill="white"),
+        strip.text = element_text(colour = 'black'),
+        axis.text = element_text(size =text_size),
+        axis.title = element_text(size = text_size))
+
+# Put all plot together:
+p2 <- plot_grid(get_legend(p),p + theme(legend.position = 'none'),'', nrow = 3, rel_heights = c(.4,1,.3))
+topPlot <- plot_grid(p2,allPathwaysPlot +
+                       theme(legend.text = element_text(size = 12),
+                             axis.text.y = element_text(size = 10),
+                             strip.text.x = element_text(size = 12)), rel_widths = c(.6,1), labels = c('A','B'),rel_heights = c(.5,1))
+botPlot <- plot_grid(Aastro + theme(axis.title = element_text(size = 15)),
+                     Aendo + theme(axis.title = element_text(size = 15)),
+                     Aoligo + theme(axis.title = element_text(size = 15)),
+                     Amicroglia + theme(axis.title = element_text(size = 15)), nrow = 1, 
+                     labels = c('C','D','E', 'F'))
+fullPlot <- plot_grid(topPlot, botPlot, nrow = 2, rel_heights = c(1, .8))
+# ggsave(fullPlot, filename = '../Results/PaperInvestigation/Figure2.png', width = 14, height = 14, dpi = 300)
+ggsave(fullPlot, filename = '../Results/Clean/Figure2.pdf', width = 14, height = 14, dpi = 300)
+```
+
+```{r Sup figure 2}
+Hammond.integrated <- readRDS('../Results/15_09_20/ref/Seurat/Seurat_integrated_object.rds')
+# UMAP plot:
+UMAPHammond <- UMAPPlot(Hammond.integrated)
+totalGenesHammond <- FeaturePlot(Hammond.integrated, features = 'nCount_RNA') + scale_color_continuous(name = 'Number of Detected Genes',
+                                                                           type = 'viridis')
+detectedHammond <- FeaturePlot(Hammond.integrated, features = 'nFeature_RNA')+ scale_color_continuous(name = 'Number of unique genes',
+                                                                           type = 'viridis')
+DefaultAssay(Hammond.integrated)<- 'RNA'
+Hammond.integrated[["percent.mt"]] <- PercentageFeatureSet(Hammond.integrated, pattern = "^mt")
+mitochondriaHammond <- FeaturePlot(Hammond.integrated, features = 'percent.mt')+ scale_color_continuous(name = 'Percentage of mitochondrial genes',
+                                                                                           type = 'viridis')
+supFig2 <- plot_grid(UMAPHammond, mitochondriaHammond, detectedHammond, totalGenesHammond, nrow = 2)
+ggsave(supFig2, filename = '../Results/PaperInvestigation/Adobe_format/SupFigure2.pdf', width = 14, height = 14)
+
+
+which(markers_adult_old_t1$gene %in% markers_batch_filtered_t1$external_gene_name)
+length(which(markers_adult_old_t1$gene %in% markers_batch_filtered_t1$external_gene_name))
+
+write.csv(markers_adult_old_t1, file = '../Results/15_09_20/markerHammondOldYoung.csv', quote = F, row.names = F)
+```
+
+```{r figure 3}
+col2 <- RColorBrewer::brewer.pal(n = 11, name = 'PRGn')
+#Create a Venn Diagram to pu  t in first:
+# Figure A:
+markers_batch_filtered_t1$gene <- markers_batch_filtered_t1$external_gene_name
+inter <- length(intersect(markers_batch_filtered_t1$gene, youngAgedNonRunner$gene)) 
+s2 <- c('Hammond Et Al:' = length(markers_batch_filtered_t1$gene) - inter, 
+        'Experimental:' = length(youngAgedNonRunner$gene) - inter,
+        'Hammond Et Al:&Experimental:' = length(intersect(markers_batch_filtered_t1$gene,youngAgedNonRunner$gene)))
+A <- plot(euler(s2), 
+          fills = c(col2[11],col2[1], 'white'), 
+          alpha = .4, key = T, counts = F, 
+          quantities = list(type = c("counts"), font=4, round=2, cex=1))
+
+# Check both chi-square as well as fisher test for overlap significance.
+Ftest <- fisher.test(matrix(c(length(intersect(rownames(seurat.integrated), rownames(mgl.seurat))),
+                     length(markers_batch_filtered_t1$gene) - inter,
+                     length(youngAgedNonRunner$gene) - inter, 
+                     length(intersect(markers_batch_filtered_t1$gene, youngAgedNonRunner$gene))), nrow=2), alternative="greater")
+
+Ctest <- chisq.test(matrix(c(length(intersect(rownames(seurat.integrated), rownames(mgl.seurat))),
+                     length(markers_batch_filtered_t1$gene),
+                     length(youngAgedNonRunner$gene), 
+                     length(intersect(markers_batch_filtered_t1$gene, youngAgedNonRunner$gene))), nrow=2))
+
+
+table <- reactome_results_t1$result %>% dplyr::filter(term_name != 'WIKIPATHWAYS')
+table$dataset <- 'Hammond Et al.'
+table <- table %>% dplyr::select(p_value, term_name, dataset)
+order <- rev(table$term_name)
+reactome_youngAgedNonRunner <- gost(query = youngAgedNonRunner$gene,organism = "mmusculus",
+correction_method = 'bonferroni', significant = TRUE, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+table2 <- reactome_youngAgedNonRunner$result %>% dplyr::filter(term_name != 'WIKIPATHWAYS')
+table2$dataset <- 'Experimental dataset'
+table2 <- table2 %>% dplyr::select(p_value, term_name, dataset)
+# Uniform the names:
+table2$term_name[which(table2$term_name == 'Tyrobp causal network in microglia')] <- 'TYROBP Causal Network'
+table2$term_name[which(table2$term_name == 'Spinal cord injury')] <- 'Spinal Cord Injury'
+# Done
+table2$term_name <- factor(table2$term_name, levels = rev(table2$term_name))
+table <- rbind(table, table2)
+order <- table[order(table$p_value),]$term_name
+order <- order[!duplicated(order)]
+table$term_name <- factor(table$term_name, levels = rev(order))
+table$dataset <- factor(table$dataset, levels = c('Hammond Et al.', 'Experimental dataset'))
+table$color <- 'blue'
+table$color[which(table$dataset == 'Experimental dataset')] = 'Red'
+table$color[which(table$term_name %in% table$term_name[duplicated(table$term_name)])] = 'orange'
+
+B <- ggplot(table %>% filter(dataset == 'Hammond Et al.')) +
+  geom_bar(aes(x = -log10(p_value), y = term_name, fill = color), alpha = .4, stat="identity", col = 'black') +
+  geom_vline(aes(xintercept = -log10(0.05)), col = 'dark red') + ylab('') + xlab('FDR (-Log10(pvalue))') +
+  theme_linedraw() +
+  scale_fill_manual(values = c(col2[11],'white',col2[1]), labels = c("Hammond et al.", "Both dataset", "Experimental dataset"), name = "") + theme(legend.position = 'top')
+# Figure C
+#Get set 1 from the reference dataset
+set1 <- markers_batch_filtered_t1 %>% 
+  dplyr::filter(external_gene_name %in% gene_overlap_t1) %>%
+  mutate(gene = external_gene_name, avg_logFC_ref = avg_log2FC) %>% 
+  dplyr::select(gene, avg_logFC_ref) %>% arrange(gene)
+#Get set 2 from the experimental dataset non runner:
+set2 <- markers_adult_old %>% 
+  dplyr::filter(gene %in% gene_overlap_t1) %>%
+  mutate(avg_logFC_Jana = avg_log2FC) %>% 
+  dplyr::select(gene, avg_logFC_Jana) %>% arrange(gene)
+# Get set 3 from the experimental dataser runner:
+#Get set 2 from the experimental dataset
+set3 <- markers_adult_runner %>% 
+  dplyr::filter(gene %in% gene_overlap_t1) %>%
+  mutate(avg_logFC_Jana = avg_log2FC) %>% 
+  dplyr::select(gene, avg_logFC_Jana) %>% arrange(gene)
+
+#Join the two set for plotting purposes
+ploting_non_runner <- left_join(set1, set2, by='gene')
+ploting_non_runner <- ploting_non_runner[!duplicated(ploting_non_runner$gene),]
+data.lm.non.runner <- lm(ploting_non_runner$avg_logFC_Jana ~ ploting_non_runner$avg_logFC_ref)
+
+C <- ggplot(ploting_non_runner, aes(x=avg_logFC_ref, y= avg_logFC_Jana)) +
+  geom_point(aes(x=avg_logFC_ref, y= avg_logFC_Jana), col = '#B2D8D8') +
+  xlim(-4,4) + ylim(-4,4) + xlab('Log FoldChange (young/aged) for DEG genes\nidentified from Hammond et al') +
+  ylab('Log FoldChange (young SED/aged SED) for DEG gene\nidentified from experimental dataset') +
+  scale_color_discrete(name = "Log FoldChange Direction:", labels = c("Different", "Identical")) +
+  geom_vline(xintercept = 0, linetype = 2) +
+  geom_hline(yintercept = 0, linetype = 2) +
+  geom_smooth(aes(x=avg_logFC_ref, y= avg_logFC_Jana), formula= y ~ x, method='lm') +
+  theme_light() +
+  stat_poly_eq(formula = y ~ x, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE, size = 5) +
+  geom_abline(intercept = 0, col = 'dark red') +
+  theme(axis.title = element_text(size = 12))
+
+# Join hamond and runner dataset:
+ploting_runner <- left_join(set1, set3, by='gene')
+ploting_runner <- ploting_runner[!duplicated(ploting1$gene),]
+data.lm.runner <- lm(ploting_runner$avg_logFC_Jana ~ ploting_runner$avg_logFC_ref)
+
+D <- ggplot(ploting_runner, aes(x=avg_logFC_ref, y= avg_logFC_Jana)) +
+  geom_point(aes(x=avg_logFC_ref, y= avg_logFC_Jana), col = '#C1AAD2') +
+  xlim(-4,4) + ylim(-4,4) + xlab('Log FoldChange (young/aged) for DEG genes\nidentified from Hammond et al') +
+  ylab('Log FoldChange (young SED/aged RUN) for DEG genes\nidentified from experimental dataset') +
+  scale_color_discrete(name = "Log FoldChange Direction:", labels = c("Different", "Identical")) +
+  geom_vline(xintercept = 0, linetype = 2) +
+  geom_hline(yintercept = 0, linetype = 2) +
+  geom_smooth(aes(x=avg_logFC_ref, y= avg_logFC_Jana), formula= y~x, method='lm') +
+  theme_light() +
+  stat_poly_eq(formula = y ~ x, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE, size = 5) +
+  geom_abline(intercept = 0, col = 'dark red')+
+  theme(axis.title = element_text(size = 12))
+
+# Save picture :
+top <- plot_grid(A, B, labels = c('A', 'B'), rel_widths = c(.4,1))
+mid <- plot_grid(C + ggtitle('Comparison to Hammond dataset:\nValidation of ageing'), D + ggtitle('Comparison to Hammond dataset:\nEffect of running'), nrow = 1, labels = c('C', 'D', 'E'))
+# sup_fig4 <- plot_grid(G,Fplot, labels = c('A', 'B'), rel_heights = c(.1,1))
+# fullP <- plot_grid(top, mid, bot, nrow= 3)
+fullP <- plot_grid(top, mid, nrow= 2)
+ggsave(fullP, filename = '../Results/Clean/Figure3.pdf', width = 14, height = 14, dpi = 300, units = 'in')
+```
+
+```{r mgl clustering}
+mgl <- agg[,which(agg$cell_type %in% 'Microglia')]
+mgl_var <- apply(counts(mgl), 1, var)
+mgl <- mgl[-which(rownames(mgl) %in% names(which(mgl_var == 0))),]
+#Check if ribosomal genes are still there:
+mgl <- mgl[str_detect(rownames(mgl), pattern = 'Rpl', negate = T),]
+mgl <- mgl[str_detect(rownames(mgl), pattern = 'Rps', negate = T),]
+#Change the PC to use as.seurat
+colnames(reducedDims(mgl)[[1]]) <- str_replace(colnames(reducedDims(mgl)[[1]]), 
+                                               pattern = 'PC', replacement = 'PC_')
+colnames(reducedDims(mgl)[[2]]) <- str_replace(colnames(reducedDims(mgl)[[2]]), 
+                                               pattern = 'PC', replacement = 'PC_')
+colnames(reducedDims(mgl)[[3]]) <- c('UMAP1', 'UMAP2')
+colnames(reducedDims(mgl)[[4]]) <- str_replace(colnames(reducedDims(mgl)[[4]]), 
+                                               pattern = 'PC', replacement = 'PC_')
+mgl.seurat <- as.Seurat(mgl)
+id <- mgl$Experimental_Group
+id <- str_replace(id, pattern = 'Aged_R2', replacement = 'Aged Runner')
+id <- str_replace(id, pattern = 'Aged_NR2', replacement = 'Aged Non-Runner')
+id <- str_replace(id, pattern = 'Young_R2', replacement = 'Young')
+Idents(mgl.seurat) <- id
+mgl.seurat$Experimental_Group <- id
+#Normalise data
+mgl.seurat <- NormalizeData(mgl.seurat, normalization.method = "LogNormalize", scale.factor = 10000)
+#Find variable genes:
+mgl.seurat <- FindVariableFeatures(mgl.seurat, selection.method = "vst", nfeatures = 2000)
+#Scale the data
+all.genes <- rownames(mgl.seurat)
+mgl.seurat <- ScaleData(mgl.seurat, features = all.genes)
+#Run PCA
+mgl.seurat <- RunPCA(mgl.seurat, features = VariableFeatures(object = mgl.seurat))
+#Cluster the cells:
+mgl.seurat <- FindNeighbors(mgl.seurat, dims = 1:10)
+mgl.seurat <- FindClusters(mgl.seurat, resolution = 0.25)
+#Run UMAP:
+mgl.seurat <- RunUMAP(mgl.seurat, dims = 1:10)
+
+#Get DEgene Functions:
+getDEgenes <- function(seurat, cluster, file) {
+  cl.seurat <- seurat[,which(seurat$seurat_clusters == cluster)]
+  cl.seurat <- NormalizeData(cl.seurat, normalization.method = "LogNormalize", scale.factor = 10000)
+  cl.seurat <- FindVariableFeatures(cl.seurat, selection.method = "vst", nfeatures = 2000)
+  all.genes <- rownames(cl.seurat)
+  cl.seurat <- ScaleData(cl.seurat, features = all.genes)
+  Idents(cl.seurat) <- cl.seurat$Experimental_Group
+  #Get DE genes:
+  cl.seurat.YoungAgedRunner <- FindMarkers(cl.seurat,logfc.threshold = 0,ident.1 = 'Young',ident.2 = 'Aged Runner',min.pct = 0, min.diff.pct = 0)
+  write.csv(x = cl.seurat.YoungAgedRunner, file = paste0(file, 'YoungAgedRunner.csv'))
+  cl.seurat.YoungAgedNonRunner <- FindMarkers(cl.seurat,logfc.threshold = 0,ident.1 = 'Young',ident.2 = 'Aged Non-Runner',min.pct = 0, min.diff.pct = 0)
+  write.csv(x = cl.seurat.YoungAgedNonRunner, file = paste0(file, 'YoungAgedNonRunner.csv'))
+  cl.seurat.AgedRunnerAgedNonRunner <- FindMarkers(cl.seurat,logfc.threshold = 0,ident.1 = 'Aged Runner',ident.2 = 'Aged Non-Runner',min.pct = 0, min.diff.pct = 0)
+  write.csv(x = cl.seurat.AgedRunnerAgedNonRunner, file = paste0(file, 'AgedRunnerAgedNonRunner.csv'))
+}
+
+#Cluster 0:
+getDEgenes(mgl.seurat, '0', '../Results/15_09_20/Mgl_subcluster/DEG_cluster0')
+#Cluster 1:
+getDEgenes(mgl.seurat, '1', '../Results/15_09_20/Mgl_subcluster/DEG_cluster1')
+#Cluster 2:
+getDEgenes(mgl.seurat, '2', '../Results/15_09_20/Mgl_subcluster/DEG_cluster2')
+#Cluster 3:
+getDEgenes(mgl.seurat, '3', '../Results/15_09_20/Mgl_subcluster/DEG_cluster3')
+#Cluster 4:
+getDEgenes(mgl.seurat, '4', '../Results/15_09_20/Mgl_subcluster/DEG_cluster4')
+
+#Cluster 0:
+#Put the data in a format that allow to plot any gene:
+cl0.YoungAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster0YoungAgedNonRunner.csv', row.names = 1)
+cl0.YoungAgedNonRunner$gene <- rownames(cl0.YoungAgedNonRunner)
+cl0.YoungAgedNonRunner <- cl0.YoungAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl0.YoungAgedNonRunner) <- c('p_val_YoungAgedNonRunner', 'avg_log2FC_YoungAgedNonRunner', 'gene')
+
+cl0.YoungAgedRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster0YoungAgedRunner.csv', row.names = 1)
+cl0.YoungAgedRunner$gene <- rownames(cl0.YoungAgedRunner)
+cl0.YoungAgedRunner <- cl0.YoungAgedRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl0.YoungAgedRunner) <- c('p_val_YoungAgedRunner', 'avg_log2FC_YoungAgedRunner', 'gene')
+
+cl0.AgedRunnerAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster0AgedRunnerAgedNonRunner.csv', row.names = 1)
+cl0.AgedRunnerAgedNonRunner$gene <- rownames(cl0.AgedRunnerAgedNonRunner)
+cl0.AgedRunnerAgedNonRunner <- cl0.AgedRunnerAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl0.AgedRunnerAgedNonRunner) <- c('p_val_AgedRunnerAgedNonRunner', 'avg_log2FC_AgedRunnerAgedNonRunner', 'gene')
+
+df <- left_join(left_join(cl0.YoungAgedNonRunner, cl0.YoungAgedRunner, by = 'gene'), cl0.AgedRunnerAgedNonRunner, by ='gene')
+#First check, the genes identified between young/aged Runner.
+# genesToPlot <- markers_adult_old_t1$gene
+genesToPlot <- youngAgedNonRunner$gene
+df2 <- df %>% filter(gene %in% genesToPlot)
+cl0_lm <- list(
+   YoungAgedNonRunner_YoungAgedRunner = lm(df2$avg_log2FC_YoungAgedRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedNonRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedRunner)
+)
+
+#Cluster 1:
+#Put the data in a format that allow to plot any gene:
+cl1.YoungAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster1YoungAgedNonRunner.csv', row.names = 1)
+cl1.YoungAgedNonRunner$gene <- rownames(cl1.YoungAgedNonRunner)
+cl1.YoungAgedNonRunner <- cl1.YoungAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl1.YoungAgedNonRunner) <- c('p_val_YoungAgedNonRunner', 'avg_log2FC_YoungAgedNonRunner', 'gene')
+
+cl1.YoungAgedRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster1YoungAgedRunner.csv', row.names = 1)
+cl1.YoungAgedRunner$gene <- rownames(cl1.YoungAgedRunner)
+cl1.YoungAgedRunner <- cl1.YoungAgedRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl1.YoungAgedRunner) <- c('p_val_YoungAgedRunner', 'avg_log2FC_YoungAgedRunner', 'gene')
+
+cl1.AgedRunnerAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster1AgedRunnerAgedNonRunner.csv', row.names = 1)
+cl1.AgedRunnerAgedNonRunner$gene <- rownames(cl1.AgedRunnerAgedNonRunner)
+cl1.AgedRunnerAgedNonRunner <- cl1.AgedRunnerAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl1.AgedRunnerAgedNonRunner) <- c('p_val_AgedRunnerAgedNonRunner', 'avg_log2FC_AgedRunnerAgedNonRunner', 'gene')
+
+
+df <- left_join(left_join(cl1.YoungAgedNonRunner, cl1.YoungAgedRunner, by = 'gene'), cl1.AgedRunnerAgedNonRunner, by ='gene')
+#First check, the genes identified between young/aged Runner.
+# genesToPlot <- markers_adult_old_t1$gene
+genesToPlot <- youngAgedNonRunner$gene
+df2 <- df %>% filter(gene %in% genesToPlot)
+
+cl1_lm <- list(
+   YoungAgedNonRunner_YoungAgedRunner = lm(df2$avg_log2FC_YoungAgedRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedNonRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedRunner)
+)
+
+#Cluster 2:
+#Put the data in a format that allow to plot any gene:
+cl2.YoungAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster2YoungAgedNonRunner.csv', row.names = 1)
+cl2.YoungAgedNonRunner$gene <- rownames(cl2.YoungAgedNonRunner)
+cl2.YoungAgedNonRunner <- cl2.YoungAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl2.YoungAgedNonRunner) <- c('p_val_YoungAgedNonRunner', 'avg_log2FC_YoungAgedNonRunner', 'gene')
+
+cl2.YoungAgedRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster2YoungAgedRunner.csv', row.names = 1)
+cl2.YoungAgedRunner$gene <- rownames(cl2.YoungAgedRunner)
+cl2.YoungAgedRunner <- cl2.YoungAgedRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl2.YoungAgedRunner) <- c('p_val_YoungAgedRunner', 'avg_log2FC_YoungAgedRunner', 'gene')
+
+cl2.AgedRunnerAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster2AgedRunnerAgedNonRunner.csv', row.names = 1)
+cl2.AgedRunnerAgedNonRunner$gene <- rownames(cl2.AgedRunnerAgedNonRunner)
+cl2.AgedRunnerAgedNonRunner <- cl2.AgedRunnerAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl2.AgedRunnerAgedNonRunner) <- c('p_val_AgedRunnerAgedNonRunner', 'avg_log2FC_AgedRunnerAgedNonRunner', 'gene')
+
+
+df <- left_join(left_join(cl2.YoungAgedNonRunner, cl2.YoungAgedRunner, by = 'gene'), cl2.AgedRunnerAgedNonRunner, by ='gene')
+#First check, the genes identified between young/aged Runner.
+# genesToPlot <- markers_adult_old_t1$gene
+genesToPlot <- youngAgedNonRunner$gene
+df2 <- df %>% filter(gene %in% genesToPlot)
+
+cl2_lm <- list(
+   YoungAgedNonRunner_YoungAgedRunner = lm(df2$avg_log2FC_YoungAgedRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedNonRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedRunner)
+)
+
+#Cluster 3:
+#Put the data in a format that allow to plot any gene:
+cl3.YoungAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster3YoungAgedNonRunner.csv', 
+                                   row.names = 1)
+cl3.YoungAgedNonRunner$gene <- rownames(cl3.YoungAgedNonRunner)
+cl3.YoungAgedNonRunner <- cl3.YoungAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl3.YoungAgedNonRunner) <- c('p_val_YoungAgedNonRunner', 'avg_log2FC_YoungAgedNonRunner', 'gene')
+cl3.YoungAgedRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster3YoungAgedRunner.csv', row.names = 1)
+cl3.YoungAgedRunner$gene <- rownames(cl3.YoungAgedRunner)
+cl3.YoungAgedRunner <- cl3.YoungAgedRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl3.YoungAgedRunner) <- c('p_val_YoungAgedRunner', 'avg_log2FC_YoungAgedRunner', 'gene')
+
+cl3.AgedRunnerAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster3AgedRunnerAgedNonRunner.csv', row.names = 1)
+cl3.AgedRunnerAgedNonRunner$gene <- rownames(cl3.AgedRunnerAgedNonRunner)
+cl3.AgedRunnerAgedNonRunner <- cl3.AgedRunnerAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl3.AgedRunnerAgedNonRunner) <- c('p_val_AgedRunnerAgedNonRunner', 'avg_log2FC_AgedRunnerAgedNonRunner', 'gene')
+
+df <- left_join(left_join(cl3.YoungAgedNonRunner, cl3.YoungAgedRunner, by = 'gene'), cl3.AgedRunnerAgedNonRunner, by ='gene')
+#First check, the genes identified between young/aged Runner.
+# genesToPlot <- markers_adult_old_t1$gene
+genesToPlot <- youngAgedNonRunner$gene
+df2 <- df %>% filter(gene %in% genesToPlot)
+
+cl3_lm <- list(
+   YoungAgedNonRunner_YoungAgedRunner = lm(df2$avg_log2FC_YoungAgedRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedNonRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedRunner)
+)
+
+#Cluster 3:
+#Put the data in a format that allow to plot any gene:
+cl4.YoungAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster4YoungAgedNonRunner.csv', row.names = 1)
+cl4.YoungAgedNonRunner$gene <- rownames(cl4.YoungAgedNonRunner)
+cl4.YoungAgedNonRunner <- cl4.YoungAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl4.YoungAgedNonRunner) <- c('p_val_YoungAgedNonRunner', 'avg_log2FC_YoungAgedNonRunner', 'gene')
+
+cl4.YoungAgedRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster4YoungAgedRunner.csv', row.names = 1)
+cl4.YoungAgedRunner$gene <- rownames(cl4.YoungAgedRunner)
+cl4.YoungAgedRunner <- cl4.YoungAgedRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl4.YoungAgedRunner) <- c('p_val_YoungAgedRunner', 'avg_log2FC_YoungAgedRunner', 'gene')
+
+cl4.AgedRunnerAgedNonRunner <- read.csv('../Results/15_09_20/Mgl_subcluster/DEG_cluster4AgedRunnerAgedNonRunner.csv', row.names = 1)
+cl4.AgedRunnerAgedNonRunner$gene <- rownames(cl4.AgedRunnerAgedNonRunner)
+cl4.AgedRunnerAgedNonRunner <- cl4.AgedRunnerAgedNonRunner %>% dplyr::select(p_val, avg_log2FC, gene)
+colnames(cl4.AgedRunnerAgedNonRunner) <- c('p_val_AgedRunnerAgedNonRunner', 'avg_log2FC_AgedRunnerAgedNonRunner', 'gene')
+
+
+df <- left_join(left_join(cl4.YoungAgedNonRunner, cl4.YoungAgedRunner, by = 'gene'), cl4.AgedRunnerAgedNonRunner, by ='gene')
+#First check, the genes identified between young/aged Runner.
+# genesToPlot <- markers_adult_old_t1$gene
+genesToPlot <- youngAgedNonRunner$gene
+df2 <- df %>% filter(gene %in% genesToPlot)
+
+cl4_lm <- list(
+   YoungAgedNonRunner_YoungAgedRunner = lm(df2$avg_log2FC_YoungAgedRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedNonRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedNonRunner),
+   YoungAgedRunner_AgedRunnerAgedNonRunner = lm(df2$avg_log2FC_AgedRunnerAgedNonRunner ~ df2$avg_log2FC_YoungAgedRunner)
+)
+```
+
+```{r Figure 4-5}
+# Bam identifitation:
+FeaturePlot(mgl.seurat, reduction = 'umap', features = c('Mrc1', 'Ms4a7', 'Cd163', 'Igf1'))
+# Cluster 3 corresponds to BAM:
+# We will thus remove them from the microglia.
+mgl.seurat.NO.BAM <- mgl.seurat[,which(mgl.seurat$seurat_clusters != 3)]
+# Calculate DEG between conditions:
+Idents(mgl.seurat.NO.BAM) <- mgl.seurat.NO.BAM$Experimental_Group
+no.bam.mgl.young.aged.sed <- FindMarkers(mgl.seurat.NO.BAM,logfc.threshold = 0,ident.1 = 'Young', ident.2 = 'Aged Non-Runner',min.pct = 0, min.diff.pct = 0)
+no.bam.mgl.young.aged.run <- FindMarkers(mgl.seurat.NO.BAM,logfc.threshold = 0,ident.1 = 'Young', ident.2 = 'Aged Runner',min.pct = 0, min.diff.pct = 0)
+no.bam.mgl.aged.run.aged.sed <- FindMarkers(mgl.seurat.NO.BAM,logfc.threshold = 0,ident.1 = 'Aged Runner', ident.2 = 'Aged Non-Runner',min.pct = 0, min.diff.pct = 0)
+
+# Filter the first dataset to get the same genes as figure 2F:
+no.bam.mgl.young.aged.sed.filtered <- no.bam.mgl.young.aged.sed[which(rownames(no.bam.mgl.young.aged.sed) %in% rownames(markers_adult_old_filtered)),] %>%
+  mutate(gene = rownames(.),
+         avg_log2FC.aged.sed = avg_log2FC,
+         p_val.aged.sed = p_val) %>% dplyr::select(gene, p_val.aged.sed, avg_log2FC.aged.sed) 
+# Filter the second dataset to get the genes from figure 2F:
+no.bam.mgl.young.aged.run.filtered <- no.bam.mgl.young.aged.run[which(rownames(no.bam.mgl.young.aged.run) %in% rownames(markers_adult_old_filtered)),] %>% 
+  mutate(gene = rownames(.),
+         avg_log2FC.aged.run = avg_log2FC,
+         p_val.aged.run = p_val) %>% dplyr::select(gene, p_val.aged.run, avg_log2FC.aged.run) 
+# Join the two datasets to plot.
+no.bam.df.exp <- left_join(no.bam.mgl.young.aged.sed.filtered, no.bam.mgl.young.aged.run.filtered, by = 'gene')
+# Plot the genes.
+summary(lm(no.bam.df.exp$avg_log2FC.aged.run ~ no.bam.df.exp$avg_log2FC.aged.sed))
+my.formula <- y ~ x
+no.bam.dotplot <- ggplot(no.bam.df.exp, aes(x = avg_log2FC.aged.sed, y = avg_log2FC.aged.run)) +
+  geom_point(col = '#C1AAD2') +
+  xlim(-4,4) + ylim(-4,4) +
+  geom_smooth(method = 'lm') +
+  geom_abline(intercept = 0, col = 'dark red') +
+  stat_poly_eq(formula = my.formula, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE, size = 5) +
+  geom_vline(xintercept = 0, linetype = "dashed") + geom_hline(yintercept =  0, linetype = "dashed") +
+  theme_linedraw() +xlab('Log FoldChange between\nyoung SED and aged SED') + ylab('Log FoldChange between\nyoung SED and aged RUN')
+
+# Reproduce figure 3C:
+no.bam.mgl.young.aged.sed.hammond <- no.bam.mgl.young.aged.sed[which(rownames(no.bam.mgl.young.aged.sed) %in% markers_batch_filtered_t1$external_gene_name),] %>% 
+  mutate(external_gene_name = rownames(.),
+         avg_log2FC.aged.sed = avg_log2FC,
+         p_val.aged.sed = p_val) %>% dplyr::select(external_gene_name, p_val.aged.sed, avg_log2FC.aged.sed) 
+# Join the two datasets to plot.
+no.bam.df.hammond.sed <- left_join(markers_batch_filtered_t1, no.bam.mgl.young.aged.sed.hammond, by = 'external_gene_name')
+# Plot the genes.
+no.bam.dotplot.hammond.sed <- ggplot(no.bam.df.hammond.sed, aes(x = avg_log2FC, y = avg_log2FC.aged.sed)) +
+  geom_point(col = '#7AD3F7') +
+  geom_smooth(method = 'lm') +
+  xlim(-4,4) + ylim(-4,4) + geom_abline(intercept = 0, col = 'dark red') +
+  stat_poly_eq(formula = my.formula, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE, size = 5) +
+  geom_vline(xintercept = 0, linetype = "dashed") + geom_hline(yintercept =  0, linetype = "dashed") +
+  theme_linedraw() +xlab('Log FoldChange between\nyoung  and aged in the Hammond dataset') + ylab('Log FoldChange between\nyoung SED and aged SED in our dataset')
+
+# Reproduce figure 3D:
+no.bam.mgl.young.aged.run.hammond <- no.bam.mgl.young.aged.run[which(rownames(no.bam.mgl.young.aged.run) %in% markers_batch_filtered_t1$external_gene_name),] %>% 
+  mutate(external_gene_name = rownames(.),
+         avg_log2FC.aged.run = avg_log2FC,
+         p_val.aged.run = p_val) %>% dplyr::select(external_gene_name, p_val.aged.run, avg_log2FC.aged.run) 
+# Join the two datasets to plot.
+no.bam.df.hammond.run <- left_join(markers_batch_filtered_t1, no.bam.mgl.young.aged.run.hammond, by = 'external_gene_name')
+# Plot the genes.
+summary(lm(no.bam.df.hammond.run$avg_log2FC.aged.run ~ no.bam.df.hammond.run$avg_log2FC))
+no.bam.dotplot.hammond.run <- ggplot(no.bam.df.hammond.run, aes(x = avg_log2FC, y = avg_log2FC.aged.run)) +
+  geom_point(col = '#C1AAD2') +
+  geom_smooth(method = 'lm') +
+  xlim(-4,4) + ylim(-4,4) + geom_abline(intercept = 0, col = 'dark red') +
+  stat_poly_eq(formula = my.formula, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE, size = 5) +
+  geom_vline(xintercept = 0, linetype = "dashed") + geom_hline(yintercept =  0, linetype = "dashed") +
+  theme_linedraw() +xlab('Log FoldChange between\nyoung  and aged in the Hammond dataset') + ylab('Log FoldChange between\nyoung SED and aged RUN')
+
+# We obtained those three plots: which do confirm the results expected.
+# NOTE: The validation of ageing is a bit less strong, which is also expected given that the BAM were not affected at all by exercise.
+no.bam.all <- cowplot::plot_grid(no.bam.dotplot + ggtitle('No BAM, experimental dataset.'),
+                   no.bam.dotplot.hammond.sed + ggtitle('NO BAM, SED experimental and Hammond'),
+                   no.bam.dotplot.hammond.run + ggtitle('NO BAM, RUN experimental and Hammond'), nrow = 1)
+ggsave(no.bam.all, filename = '../Results/PaperInvestigation/Temp/noBamAllConditions.png', width = 20, height = 14)
+
+# We will now calculate DEG again and see if we found any difference/new genes:
+# Markers of ageing:
+no.bam.mgl.young.aged.sed.filtered <- no.bam.mgl.young.aged.sed %>% filter(p_val < 0.05/nrow(mgl))
+# Markers of exercise:
+no.bam.mgl.young.aged.run.filtered <- no.bam.mgl.young.aged.run %>% filter(p_val < 0.05/nrow(mgl)) 
+
+
+
+no.bam.mgl.aged.run.aged.sed %>% filter(p_val < 0.05/nrow(mgl))
+
+
+mglYoungNonRunner.filtered <- mglYoungNonRunner %>% filter(p_val < 0.05/nrow(mgl))
+mglYoungRunner.filtered <- mglYoungRunner %>% filter(p_val < 0.05/nrow(mgl))
+
+no.bam.mgl.young.aged.run.filtered[-(which(rownames(no.bam.mgl.young.aged.run.filtered) %in% rownames(mglYoungRunner.filtered))),]
+
+
+# Try to get the same plot with those genes:
+mglYoungNonRunner.filtered
+# Filter the first dataset based on the new genes identified:
+no.bam.mgl.young.aged.sed.new <- no.bam.mgl.young.aged.sed.filtered %>%
+  mutate(gene = rownames(.),
+         avg_log2FC.aged.sed = avg_log2FC,
+         p_val.aged.sed = p_val) %>% dplyr::select(gene, p_val.aged.sed, avg_log2FC.aged.sed) 
+# Filter the second dataset to get the genes from figure 2F:
+no.bam.mgl.young.aged.run.filtered <- no.bam.mgl.young.aged.run[which(rownames(no.bam.mgl.young.aged.run) %in% rownames(no.bam.mgl.young.aged.sed.new)),] %>% 
+  mutate(gene = rownames(.),
+         avg_log2FC.aged.run = avg_log2FC,
+         p_val.aged.run = p_val) %>% dplyr::select(gene, p_val.aged.run, avg_log2FC.aged.run) 
+# Join the two datasets to plot.
+no.bam.df.new <- left_join(no.bam.mgl.young.aged.sed.new, no.bam.mgl.young.aged.run.filtered, by = 'gene')
+no.bam.dotplot.new <- ggplot(no.bam.df.exp, aes(x = avg_log2FC.aged.sed, y = avg_log2FC.aged.run)) +
+  geom_point(col = '#CE7205') +
+  geom_smooth(method = 'lm') +
+  xlim(-4,4) + ylim(-4,4) + geom_abline(intercept = 0, col = 'dark red') +
+  stat_poly_eq(formula = my.formula, aes(label = paste(..eq.label.., ..rr.label.., sep = "~~~")), parse = TRUE) +
+  geom_vline(xintercept = 0, linetype = "dashed") + geom_hline(yintercept =  0, linetype = "dashed") +
+  theme_linedraw() +xlab('Log FoldChange between\nyoung SED and aged SED') + ylab('Log FoldChange between\nyoung SED and aged runner')
+
+# Create a venn diagram with the new and old DEG:
+inter <- length(intersect(rownames(markers_adult_old_filtered), rownames(no.bam.mgl.young.aged.sed.new))) 
+s.bam <- c('All Microglia DEG:' = length(rownames(markers_adult_old_filtered)) - inter, 
+        'No BAM DEG:' = length(rownames(no.bam.mgl.young.aged.sed.new)) - inter,
+        'All Microglia DEG:&No BAM DEG:' = inter)
+venn.no.bam <- plot(euler(s.bam),
+                    fill = RColorBrewer::brewer.pal(3, name= 'PuBu'),
+                    alpha = .5, key = T, counts = F, 
+                    quantities = list(type = c("counts"), font=3, round=2, cex=0.8))
+ggsave(plot_grid(venn.no.bam, no.bam.dotplot.new), filename = '../Results/PaperInvestigation/Temp/noBamDEG.png', width = 14, height = 14, dpi = 300)
+# check the p-value for all 239 genes:
+# pval_check <- ggplot(no.bam.mgl.young.aged.sed.filtered) +
+#   geom_point(aes(x = -log10(p_val), y = factor(gene, levels = no.bam.mgl.young.aged.sed.filtered %>% arrange(p_val) %>% pull(gene))))  +
+#   geom_vline(xintercept = -log10(0.05/nrow(mgl)), col = 'dark red') +
+#   xlab('-log10(pvalue)') + ylab('') + ggtitle('DEG identified in all microglia.\nPvalues in microglia without BAM')
+# ggsave(pval_check, filename = '../Results/PaperInvestigation/Temp/noBamDEG.png', width = 14, height = 14, dpi = 300)
+
+# Check the pathways invovled in the new DEG without BAM:
+no.bam.gost.result <- gost(query = no.bam.mgl.young.aged.sed.new$gene,organism = "mmusculus",correction_method = 'bonferroni', 
+                     significant = T, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+
+
+# Check the foldchanges between classes:
+no.bam.mgl.young.aged.sed.FC <- no.bam.mgl.young.aged.sed[which(rownames(no.bam.mgl.young.aged.sed) %in% rownames(markers_adult_old_filtered)),] %>%
+  mutate(gene = rownames(.),
+         avg_log2FC.aged.sed = avg_log2FC,
+         p_val.aged.sed = p_val,
+         avg_log2FC.no.bam.sed = avg_log2FC) %>% dplyr::select(gene, avg_log2FC.no.bam.sed) 
+ 
+all.mic.young.aged.sed.FC <- markers_adult_old_filtered %>% dplyr::mutate(avg_log2FC.all.mic = avg_log2FC) %>% dplyr::select(gene, avg_log2FC.all.mic)
+FC.all.mic.bam.sed <- left_join(no.bam.mgl.young.aged.sed.FC, all.mic.young.aged.sed.FC, by = 'gene') %>% 
+  mutate(equal_direction = sign(avg_log2FC.no.bam.sed) == sign(avg_log2FC.all.mic))
+
+
+FCplot <- ggplot(FC.all.mic.bam.sed) +
+  geom_point(aes(x = avg_log2FC.no.bam.sed, y = gene, col = equal_direction)) +geom_abline(intercept = 0, col = 'dark red') +
+  geom_point(aes(x = avg_log2FC.all.mic, y = gene, col = equal_direction)) +
+  ylab('') + xlab('Avg Log2FC') 
+ggsave(FCplot, filename = '../Results/PaperInvestigation/Temp/fcPlot.BAM.png', width = 7, height = 7, dpi = 300)
+
+
+# Supplementary figure for Jana:
+all_pathways %>% filter(cell == 'Microglia', dataset == 'young VS aged non-runner')
+
+pathways <- list(type_II_interferon_signaling = c('Cxcl10','Cxcl9','Cybb','Eif2ak2','G1P3','GBP1','HIST2H4','HLA-B','IFNA','Icam1',
+                                      'Ifit2','Ifnb1','Ifng','Ifngr1','Ifngr2','Il1b','Irf1','Irf2','Irf4','Irf8','Irf9',
+                                      'Isg15','Isgf3','Jak1','Jak2','Nos2','OAS1','Prkcd','Psmb9','Ptpn11','Reg1','Sfpi1',
+                                      'Socs1','Socs3','Stat1','Stat2','Tap1'),
+     chemokine_signaling_pathway =c('Adcy1','Adcy2','Adcy3','Adcy4','Adcy5','Adcy6','Adcy7','Adcy8','Adcy9','Adrbk1','Akt1',
+                                    'Akt2','Akt3','Arrb1','Arrb2','Bcar1','Braf','Ccl11','Ccl1','Ccl12','Ccl17','Ccl19','Ccl20',
+                                    'Ccl21a','Ccl21c','Ccl2','Ccl22','Ccl24','Ccl25','Ccl26','Ccl27a','Ccl28','Ccl3','Ccl4','Ccl5',
+                                    'Ccl6','Ccl7','Ccl8','Ccl9','Ccr10','Ccr1','Ccr1l1','Ccr2','Ccr3','Ccr4','Ccr5','Ccr6','Ccr7',
+                                    'Ccr8','Ccr9','Cdc42','Chuk','Crk','Crkl','Csk','Cx3cl1','Cx3cr1','Cxcl10','Cxcl1','Cxcl11',
+                                    'Cxcl12','Cxcl13','Cxcl14','Cxcl15','Cxcl16','Cxcl2','Cxcl5','Cxcl9','Cxcr1','Cxcr2','Cxcr3',
+                                    'Cxcr4','Cxcr5','Cxcr6','Dock2','Elmo1','Fgr','Foxo3','Gm11787','Gm12844','Gm13306','Gm15776',
+                                    'Gm2023','Gm3785','Gm4356','Gm5741','Gnai1','Gnai2','Gnai3','Gnb1','Gnb2','Gnb3','Gnb4','Gnb5',
+                                    'Gng10','Gng11','Gng12','Gng13','Gng2','Gng3','Gng4','Gng5','Gng7','Gng8','Gngt1','Gngt2','Grb2',
+                                    'Grk1','Grk4','Grk5','Grk6','Gsk3a','Gsk3b','Hck','Hras1','Ikbkb','Ikbkg','Itk','Jak2','Jak3',
+                                    'Kras','Lyn','Map2k1','Mapk1','Mapk3','Ncf1','Nfkb1','Nfkbia','Nfkbib','Nras','Pak1','Pard3',
+                                    'Pf4','Pik3ca','Pik3cb','Pik3cd','Pik3cg','Pik3r1','Pik3r2','Pik3r3','Pik3r5','Plcb1','Plcb2',
+                                    'Plcb3','Plcb4','Ppbp','Prex1','Prkaca','Prkacb','Prkcb','Prkcd','Prkcz','Prkx','Ptk2','Ptk2b',
+                                    'Pxn','Rac1','Rac2','Raf1','Rap1a','Rap1b','Rasgrp2','Rela','Rhoa','Rock1','Rock2','Shc1','Shc2',
+                                    'Shc3','Shc4','Sos1','Sos2','Stat1','Stat2','Stat3','Stat5b','Tiam1','Tiam2','Vav1','Vav2','Vav3',
+                                    'Was','Wasl','Xcl1','Xcr1'),
+     TYROBP_causal_network = c('Abcc4','Adap2','Apbb1ip','Bin2','C1qc','C3','Capg','Cd37','Cd4','Cd84','Creb3l2','Cxcl16','Cytl1','Dpyd',
+                               'Elf4','Fkbp15','Gal3st4','Gapt','Gimap2','Gpx1','Hcls1','Hlx','Igsf6','Il10ra','Il13ra1','Il18','Itgam',
+                               'Itgax','Itgb2','Kcne3','Lgals9c','Lhfpl2','Loxl3','Lyl1','Maf','Ncf2','Nckap1l','Npc2','Nrros','Plek',
+                               'Ppp1r18','Pycard','Rbm47','Rgs1','Rnase6','Rps6ka1','Runx3','Samsn1','Sft2d2','Sh2b3','Slc1a5','Slc7a7',
+                               'Spp1','Stat5a','Tcirg1','Tgfbr1','Tmem106a','Tnfrsf1b','Tyrobp','Zfp36l2'),
+     prostaglandin_synthesis_and_regulation =c('Anxa1','Anxa2','Anxa3','Anxa4','Anxa5','Anxa6','Anxa8','Cyp11a1','Edn1','Ednra','Ednrb',
+                                               'Hpgd','Hsd11b1','Hsd11b2','Pla2g4a','Prl','Ptgdr','Ptgds','Ptger1','Ptger2','Ptger3','Ptger4',
+                                               'Ptgfr','Ptgir','Ptgis','Ptgs1','Ptgs2','S100a10','S100a6','Scgb1a1','Tbxas1'),
+     macrophage_markers = c('Cd14','Cd163','Cd52','Cd68','Cd74','Cd83','Cd86','F3','Lyz2','Rac2'),
+     iron_homeostasis = c('BMP1','BMP2','BMP4','BMP9','BMPR-1','Slc40a1','Fth1','Ftl1','Hfe','IL-1','IL-6','IL1R','IL6R','Ireb2','JAK1',
+                          'JAK2','SMAD1','SMAD5','SMAD8','STAT3','Tnf','TF','Trfr1','Trfr2','Myc','HJV','HAMP'))
+
+# have to check Il1 Il6 in the dataset.
+rownames(mgl.seurat)[str_detect(rownames(mgl.seurat), pattern = 'Il1')]
+
+no.bam.df.exp$gene <- factor(no.bam.df.exp$gene, levels = no.bam.df.exp %>% arrange(avg_log2FC.aged.sed) %>% pull(gene))
+FCplot <- ggplot(no.bam.df.exp) +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.sed), stat = "identity", col = 'blue') +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.run), stat = "identity", col = 'orange') 
+
+ggsave(FCplot, filename = '../Results/PaperInvestigation/Temp/FCplot.microglia.png', width = 10, height = 14)
+
+no.bam.mgl.young.aged.sed.filtered$gene <- rownames(no.bam.mgl.young.aged.sed.filtered)
+no.bam.mgl.young.aged.run.filtered$gene
+
+# no.bam.df.exp <- left_join(no.bam.mgl.young.aged.sed.filtered, no.bam.mgl.young.aged.run.filtered, by = 'gene')
+no.bam.df.exp$type_II_interferon_signaling <- no.bam.df.exp$gene %in% pathways[[1]]
+no.bam.df.exp$chemokine_signaling_pathway <- no.bam.df.exp$gene %in% pathways[[2]]
+no.bam.df.exp$TYROBP_causal_network <- no.bam.df.exp$gene %in% pathways[[3]]
+no.bam.df.exp$prostaglandin_synthesis_and_regulation <- no.bam.df.exp$gene %in% pathways[[4]]
+no.bam.df.exp$macrophage_markers <- no.bam.df.exp$gene %in% pathways[[5]]
+no.bam.df.exp$iron_homeostasis <- no.bam.df.exp$gene %in% pathways[[6]]
+no.bam.df.exp$pathway_belonging <- rowSums(no.bam.df.exp[,c("type_II_interferon_signaling", "chemokine_signaling_pathway", "TYROBP_causal_network", "prostaglandin_synthesis_and_regulation", "macrophage_markers", "iron_homeostasis")])
+gene_order <- rep('Not enriched', nrow(no.bam.df.exp))
+gene_order[which(no.bam.df.exp$type_II_interferon_signaling == T)] <- 'type_II_interferon_signaling'
+gene_order[which(no.bam.df.exp$chemokine_signaling_pathway == T)] <- 'chemokine_signaling_pathway'
+gene_order[which(no.bam.df.exp$TYROBP_causal_network == T)] <- 'TYROBP_causal_network'
+gene_order[which(no.bam.df.exp$prostaglandin_synthesis_and_regulation == T)] <- 'prostaglandin_synthesis_and_regulation'
+gene_order[which(no.bam.df.exp$macrophage_markers == T)] <- 'macrophage_markers'
+gene_order[which(no.bam.df.exp$iron_homeostasis == T)] <- 'iron_homeostasis'
+gene_order[which(no.bam.df.exp$gene == 'Cxcl16')] <- 'chemokine_signaling_pathway TYROBP_causal_network'
+gene_order[which(no.bam.df.exp$gene == 'Stat1')] <- 'type_II_interferon_signaling chemokine_signaling_pathway'
+
+
+
+pathways <- c('', 'Chemokine signaling pathway', 'TYROBP Causal Network', 
+              'Prostaglandin Synthesis and Regulation', 'Macrophage markers', 'Iron Homeostasis')
+
+
+level <- c('Cybb','Il1b','Tap1','Ifit2','Stat1',
+'Ccl4', 'Ccl5', 'Ccl2', 'Fgr', 'Ccl7', 'Ccl8', 'Pf4', 'Cx3cr1', 'Ccl9', 'Cxcl16',
+'Spp1', 'Capg', 'Npc2', 'Tmem106a', 'Itgax',
+'Anxa5','Hpgd','Anxa6','Anxa2',
+'Lyz2','Cd74','Cd52',
+'Fth1','Ftl1','Tnf',no.bam.df.exp[which(no.bam.df.exp$pathway_belonging == 0),] %>% arrange(avg_log2FC.aged.sed) %>% pull(gene))
+
+
+
+col1 <- '#B2D8D8'
+col2 <- '#C1AAD2'
+xmin <- -4
+text_xmin <- -3.9
+xmax <- 1.2
+rect <- RColorBrewer::brewer.pal(name = 'Dark2', n = 3)
+rect <- c('grey', '', 'white')
+aph <- 0.2
+# 
+# c('Cybb','Il1b','Tap1','Ifit2','Stat1','Ccl4','Ccl5','Ccl2','Fgr','Ccl7','Ccl8','Pf4','Cx3cr1','Ccl9','Cxcl16','Spp1','Capg','Npc2','Tmem106a','Itgax','Anxa5','Hpgd','Anxa6','Anxa2','Lyz2','Cd74','Cd52','Fth1','Ftl1','Tnf')
+# 
+
+no.bam.df.exp$gene2 <- factor(no.bam.df.exp$gene, levels = level)
+FCplot_small <- ggplot(no.bam.df.exp %>% filter(pathway_belonging > 0)) +
+  geom_bar(aes(y= gene2, x = avg_log2FC.aged.sed), stat = "identity", fill = col1, color = 'black') +
+  geom_bar(aes(y= gene2, x = avg_log2FC.aged.run), stat = "identity", fill = col2, color = 'black') +
+  annotate("rect", xmin= xmin, xmax= xmax, ymin=-Inf, ymax=5.5, alpha = aph, color=rect[1], fill=rect[1]) +
+  # annotate("rect", xmin= xmin-.1, xmax= xmax, ymin=4.5, ymax= 15.5, alpha = aph, color=rect[3], fill=rect[3]) +  # annotate("rect", xmin= xmin-.1, xmax= xmax, ymin=4.5, ymax= 15.5, alpha = aph, color=rect[3], fill=rect[3]) +
+  annotate("rect", xmin= xmin, xmax= xmax, ymin=14.5, ymax= 20.5, alpha= aph, color=rect[1], fill=rect[1]) +
+  # annotate("rect", xmin= xmin-.1, xmax= xmax, ymin=20.5, ymax= 24.5, alpha= aph, color=rect[3], fill=rect[3])+
+  annotate("rect", xmin= xmin, xmax= xmax, ymin=24.5, ymax= 27.5, alpha= aph, color=rect[1], fill=rect[1])+
+  # annotate("rect", xmin= xmin-.1, xmax= xmax, ymin=27.5, ymax= 30.5, alpha= aph, color=rect[3], fill=rect[3]) +
+  geom_bar(data = no.bam.df.exp %>% filter(gene %in% c('Ifit2', 'Ccl5', 'Ccl7', 'Ccl9')),
+           aes(y= gene, x = avg_log2FC.aged.sed), stat = "identity", fill = col1, color = 'black') +
+  annotate(geom = "text", x=text_xmin, y=4, size = 6, label = 'Type II interferon signaling (IFNG)', hjust = 0) +
+  annotate(geom = "text", x=text_xmin, y=14, size = 6, label = 'Chemokine signaling pathway', hjust = 0) +
+  annotate(geom = "text", x=text_xmin, y=20, size = 6, label = 'TYROBP Causal Network', hjust = 0) +
+  annotate(geom = "text", x=text_xmin, y=24, size = 6, label = 'Prostaglandin Synthesis and Regulation', hjust = 0) +
+  annotate(geom = "text", x=text_xmin, y=27, size = 6, label = 'Macrophage markers', hjust = 0) +
+  annotate(geom = "text", x=text_xmin, y=30, size = 6, label = 'Iron Homeostasis', hjust = 0) +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') +
+  annotate("segment", x = -4, xend = -4, y = .5, yend = 5.5, arrow = arrow(ends = "both", angle = 90, length = unit(.2,"cm"))) +
+  annotate("segment", x = -4.1, xend = -4.1, y = 4.5, yend = 15.5, arrow = arrow(ends = "both", angle = 90, length = unit(.2,"cm"))) +
+  annotate("segment", x = -4, xend = -4, y = 14.5, yend = 20.5, arrow = arrow(ends = "both", angle = 90, length = unit(.2,"cm"))) +
+  annotate("segment", x = -4.1, xend = -4.1, y = 20.5, yend = 24.5, arrow = arrow(ends = "both", angle = 90, length = unit(.2,"cm"))) +
+  annotate("segment", x = -4, xend = -4, y = 24.5, yend = 27.5, arrow = arrow(ends = "both", angle = 90, length = unit(.2,"cm"))) +
+  annotate("segment", x = -4.1, xend = -4.1, y = 27.5, yend = 30.5, arrow = arrow(ends = "both", angle = 90, length = unit(.2,"cm"))) + 
+  theme(text = element_text(size=12), plot.title = element_text(hjust = 0.5, size = 15), 
+        axis.title.x = element_text(size = 15), axis.text = element_text(size=12))
+  
+
+no.bam.df.exp$gene2 <- factor(no.bam.df.exp$gene2, levels = no.bam.df.exp %>% filter(pathway_belonging == 0) %>% arrange(avg_log2FC.aged.sed) %>% pull(gene2))
+
+FCplot_big_pos <- ggplot(no.bam.df.exp %>% filter(pathway_belonging == 0, no.bam.df.exp$avg_log2FC.aged.sed > 0)) +
+  geom_bar(aes(y= gene2, x = avg_log2FC.aged.sed), stat = "identity", fill = col1, color = 'black') +
+  geom_bar(aes(y= gene2, x = avg_log2FC.aged.run), stat = "identity", fill = col2, color = 'black') +
+    geom_bar(data = no.bam.df.exp %>% filter(gene2 %in% c('Ifit2', 'Ccl5', 'Ccl7', 'Ccl9')), 
+             aes(y= gene2, x = avg_log2FC.aged.sed), stat = "identity", fill = col1, color = 'black') +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') + theme(text = element_text(size=6.5))
+
+FCplot_big_neg <- ggplot(no.bam.df.exp %>% filter(pathway_belonging == 0, no.bam.df.exp$avg_log2FC.aged.sed < 0)) +
+  geom_bar(aes(y= gene2, x = avg_log2FC.aged.sed), stat = "identity", fill = col1, color = 'black') +
+  geom_bar(aes(y= gene2, x = avg_log2FC.aged.run), stat = "identity", fill = col2, color = 'black') +
+    geom_bar(data = no.bam.df.exp %>% filter(gene2 %in% c('Ifit2', 'Ccl5', 'Ccl7', 'Ccl9')), 
+             aes(y= gene2, x = avg_log2FC.aged.sed), stat = "identity", fill = col1, color = 'black') +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') + theme(text = element_text(size=6.5))
+
+title <- ggdraw() + draw_label("Genes not found in significantly enriched pathways",x = 0,hjust = 0, size = 15) +
+  theme(plot.margin = margin(0, 0, 0, 217))
+
+FCplot_big <- plot_grid(FCplot_big_pos, FCplot_big_neg, labels = c('B', 'C'))
+FCplot_big <- plot_grid(title, FCplot_big,ncol = 1,rel_heights = c(0.05, 1))
+
+FCplot_all <- cowplot::plot_grid(FCplot_small, FCplot_big, nrow = 2, rel_heights = c(.4,1), rel_widths = c(.6,1), labels = c('A',''))
+# ggsave(FCplot_all, filename = '../Results/PaperInvestigation/Temp/JanaPlot.png', width = 10, height = 14, dpi = 300)
+
+# Get the upregulated dataset:
+upreg <- no.bam.df.exp
+upreg <- upreg %>% filter(avg_log2FC.aged.sed > 0) %>% dplyr::select(gene, avg_log2FC.aged.sed, avg_log2FC.aged.run, p_val.aged.run, p_val.aged.sed)
+# Get the down-regulated dataset:
+downreg <- no.bam.df.exp
+downreg <- downreg %>% filter(avg_log2FC.aged.sed <= 0) %>% dplyr::select(gene, avg_log2FC.aged.sed, avg_log2FC.aged.run, p_val.aged.run, p_val.aged.sed)
+
+
+df_micro %>% filter(avg_log2FC_youngAgedNonRunner <= 0) %>% dplyr::select(gene, avg_log2FC_youngAgedNonRunner, avg_log2FC_youngAgedRunner)%>%
+  summarise(youngAgedNonRunnerMean = mean(avg_log2FC_youngAgedNonRunner),
+            youngAgedRunnerMean = mean(avg_log2FC_youngAgedRunner))
+
+df_micro %>% filter(avg_log2FC_youngAgedNonRunner > 0) %>% dplyr::select(gene, avg_log2FC_youngAgedNonRunner, avg_log2FC_youngAgedRunner) %>%
+  summarise(youngAgedNonRunnerMean = mean(avg_log2FC_youngAgedNonRunner),
+            youngAgedRunnerMean = mean(avg_log2FC_youngAgedRunner))
+
+
+
+
+# Upregulated plot:
+df_up <- data.frame(groups = c('Young SED\nVS\nAged SED', 'Young SED\nVS\nAged RUN', 'Young SED'),
+           values = c(mean(upreg$avg_log2FC.aged.sed), mean(upreg$avg_log2FC.aged.run), 0))
+
+plt_up <- ggplot(df_up[1:2,] %>% mutate(values = values +1)) +
+  # Make custom panel grid
+  geom_hline(aes(yintercept = y), data.frame(y = seq(1,1.75, by = .25)), alpha = .8, color = 'lightgrey') +
+  geom_col( aes(x = groups,y = values), fill = c('#B2D8D8', '#C1AAD2'),   show.legend = TRUE, alpha = .9) +
+  xlab('') + ylab('Mean Log2FC')  + scale_y_continuous(breaks = c(1, 1.5, 2), labels = c(0, 0.5, 1)) +
+  theme_minimal() + coord_flip() +
+  geom_hline(yintercept = 1, linetype="dashed", 
+                color = "dark red", size=.25) +
+  theme(axis.text.y=element_text(size = 15))
+
+
+# Downregulated plot:
+df_down <- data.frame(groups = c('Young SED\nVS\nAged SED', 'Young SED\nVS\nAged RUN', 'Young SED'),
+           values = c(mean(downreg$avg_log2FC.aged.sed), mean(downreg$avg_log2FC.aged.run), 0))
+
+plt_down <- ggplot(df_down[1:2,] %>% mutate(values = values -1)) +
+  geom_hline(aes(yintercept = y), data.frame(y = seq(-1,-1.75, by = -.25)), alpha = .4, color = 'lightgrey') +
+  geom_col( aes(x = groups,y = values), fill = c('#B2D8D8', '#C1AAD2'),   show.legend = TRUE, alpha = .9) +
+  xlab('') + ylab('Mean Log2FC') + theme_minimal() + scale_y_continuous(breaks = c(-1, -1.25, -1.5, -1.75 -2), labels = c(-0, -0.25, -0.5, -0.75 -1))  + coord_flip()+ geom_hline(yintercept = -1, linetype="dashed", 
+                color = "dark red", size=.25) + theme(axis.text.y=element_blank())
+  
+
+plt_all <- ggplot(rbind(df_up[1:2,], df_down[1:2,])) +
+  geom_hline(aes(yintercept = y), data.frame(y = seq(-.5,.5, by = .25)), alpha = .8, color = 'lightgrey') +
+  geom_col( aes(x = groups,y = values), fill = c('#B2D8D8', '#C1AAD2', '#B2D8D8', '#C1AAD2'),   show.legend = TRUE, alpha = .9) +
+  xlab('') + ylab('Mean Log2FC')  +  theme_minimal() + coord_flip() +
+  geom_hline(yintercept = 0, linetype=1, color = "black", size=.7) +
+  geom_segment(aes(x = 2.5, y = 0.0, xend = 2.5, yend = .45),col = 'dark grey', arrow = arrow(length = unit(0.5, "cm"))) +
+  geom_segment(aes(x = 2.5, y = -0.0, xend = 2.5, yend = -.45),col = 'dark grey', arrow = arrow(length = unit(0.5, "cm"))) +
+  # Add the number of downregulated genes:
+  geom_text(aes(x = 2.5, y = 0.25, label = 'UP\n(46 genes)'), size = 5,col = 'dark grey') +
+  # Add the number of up regulated genes:
+  geom_text(aes(x = 2.5, y = -0.25, label = 'DOWN\n(193 genes)'), size= 5, col = 'dark grey') +
+  # Add the values:
+  geom_text(aes(x = 2, y = 0.4, label = round(df_up[1,]$values, 3))) +
+  geom_text(aes(x = 2, y = -0.44, label = round(df_down[1,]$values, 3))) +
+  geom_text(aes(x = 1, y = 0.2, label = format(round(df_up[2,]$values, 3), nsmall=3))) +
+  geom_text(aes(x = 1, y = -0.155, label = round(df_down[2,]$values, 3))) +
+  theme(axis.text = element_text(size = 13),
+        axis.title = element_text(size = 13))
+  
+
+
+volcano <- rbind(upreg, downreg) %>% filter(p_val.aged.sed < 0.05)
+volcano$named <- ''
+# Select the genes to use as label as -log10(pval) > 20
+volcano[which(-log10(volcano$p_val.aged.sed) > 20),]$named <-
+  as.character(volcano[which(-log10(volcano$p_val.aged.sed) > 20),]$gene)
+# Add the genes with high LFC in sed
+volcano[which(volcano$avg_log2FC.aged.sed > 1|volcano$avg_log2FC.aged.sed < -2),]$named <-
+  as.character(volcano[which(volcano$avg_log2FC.aged.sed > 1|volcano$avg_log2FC.aged.sed < -2),]$gene)
+# And in run.
+volcano[which(volcano$avg_log2FC.aged.run > 1),]$named <-
+  as.character(volcano[which(volcano$avg_log2FC.aged.run > 1),]$gene)
+ 
+volcano_sed <- ggplot(volcano) + 
+    geom_point(aes(x=avg_log2FC.aged.sed, y=-log10(p_val.aged.sed)), col = '#B2D8D8') + 
+    geom_label_repel(aes(x=avg_log2FC.aged.sed, y=-log10(p_val.aged.sed), label=named),max.overlaps = 100, size = 6) +
+    # geom_text(aes(x=avg_log2FC.aged.sed, y=-log10(p_val.aged.sed), label=named)) +
+    theme_minimal() + xlim(-4,4) + ylim(0,50) + ylab('-log10(pvalue)') +
+  xlab('Log2 Fold Change between\nYoung SED and Aged SED') +
+  theme(axis.title.y = element_text(size = 15),
+        axis.title.x = element_text(size = 15),
+        axis.text = element_text(size = 15))
+
+volcano_run <- ggplot(volcano) + 
+    geom_label_repel(aes(x=avg_log2FC.aged.run, y=-log10(p_val.aged.run), label=named),max.overlaps = 100, size = 6) +
+    # geom_text(aes(x=avg_log2FC.aged.run, y=-log10(p_val.aged.run), label=named)) +
+    geom_point(aes(x=avg_log2FC.aged.run, y=-log10(p_val.aged.run)), col = '#C1AAD2') + 
+    theme_minimal() + xlim(-4,4) + ylim(0,50) + ylab('-log10(pvalue)') + 
+  xlab('Log2 Fold Change between\nYoung SED and Aged RUN') +
+  theme(axis.title.y=element_text(size = 15),
+        axis.title.x = element_text(size = 15),
+        axis.text = element_text(size = 15))
+
+volcano_plot <- plot_grid(volcano_sed, volcano_run, nrow = 1)
+    
+
+fig5 <- plot_grid(plot_grid(plt_down + ggtitle('Downregulated:\n(193 genes)'),
+                            plt_up + ggtitle('Upregulated:\n(46 genes)'),
+                            labels = c('A','B')),
+                  FCplot_small + ggtitle(''), labels=c('','C'), nrow= 2)
+
+
+fig5_top <- plot_grid(volcano_plot, plt_all, ncol = 2, labels=c('A','B'), rel_widths = c(1,.4))
+fig5 <- plot_grid(fig5_top, '',FCplot_small + ggtitle(''), labels=c('','C'), nrow= 2, rel_widths = c(.3,.01,1))
+ggsave(fig5, filename = '../Results/PaperInvestigation/Figure5temp2.png', width = 21, height = 21)
+ggsave(fig5, filename = '../Results/PaperInvestigation/Figure5temp2.pdf', width = 21, height = 21)
+
+#cluster 0
+#First comparison:
+cl0.YoungAgedNonRunnerFiltered <- cl0.YoungAgedNonRunner %>% filter(p_val_YoungAgedNonRunner < 0.05/nrow(mgl))
+cl0.YoungAgedNonRunnerFiltered$origin <- 'YoungAgedNonRunner'
+colnames(cl0.YoungAgedNonRunnerFiltered) <- c('p_value','avg_log2FC','gene','origin')
+#Second comparison:
+cl0.YoungAgedRunnerFiltered <- cl0.YoungAgedRunner %>% filter(p_val_YoungAgedRunner < 0.05/nrow(mgl))
+cl0.YoungAgedRunnerFiltered$origin <- 'YoungAgedRunner'
+colnames(cl0.YoungAgedRunnerFiltered) <- c('p_value','avg_log2FC','gene','origin')
+#Third comparison:
+cl0.AgedRunnerAgedNonRunnerFiltered <- cl0.AgedRunnerAgedNonRunner %>% filter(p_val_AgedRunnerAgedNonRunner < 0.05/nrow(mgl))
+cl0.AgedRunnerAgedNonRunnerFiltered$origin <- 'AgedRunnerAgedNonRunner'
+colnames(cl0.AgedRunnerAgedNonRunnerFiltered) <- c('p_value','avg_log2FC','gene','origin')
+
+#cluster 1
+cl1.YoungAgedNonRunnerFiltered <- cl1.YoungAgedNonRunner %>% filter(p_val_YoungAgedNonRunner < 0.05/nrow(mgl))
+cl1.YoungAgedRunnerFiltered <- cl1.YoungAgedRunner %>% filter(p_val_YoungAgedRunner < 0.05/nrow(mgl))
+cl1.AgedRunnerAgedNonRunnerFiltered <- cl1.AgedRunnerAgedNonRunner %>% filter(p_val_AgedRunnerAgedNonRunner < 0.05/nrow(mgl))
+#cluster 2
+cl2.YoungAgedNonRunnerFiltered <- cl2.YoungAgedNonRunner %>% filter(p_val_YoungAgedNonRunner < 0.05/nrow(mgl))
+cl2.YoungAgedRunnerFiltered <- cl2.YoungAgedRunner %>% filter(p_val_YoungAgedRunner < 0.05/nrow(mgl))
+cl2.AgedRunnerAgedNonRunnerFiltered <- cl2.AgedRunnerAgedNonRunner %>% filter(p_val_AgedRunnerAgedNonRunner < 0.05/nrow(mgl))
+#cluster 3
+cl3.YoungAgedNonRunnerFiltered <- cl3.YoungAgedNonRunner %>% filter(p_val_YoungAgedNonRunner < 0.05/nrow(mgl))
+cl3.YoungAgedRunnerFiltered <- cl3.YoungAgedRunner %>% filter(p_val_YoungAgedRunner < 0.05/nrow(mgl))
+cl3.AgedRunnerAgedNonRunnerFiltered <- cl3.AgedRunnerAgedNonRunner %>% filter(p_val_AgedRunnerAgedNonRunner < 0.05/nrow(mgl))
+#Cluster 4:
+cl4.YoungAgedNonRunnerFiltered <- cl4.YoungAgedNonRunner %>% filter(p_val_YoungAgedNonRunner < 0.05/nrow(mgl))
+cl4.YoungAgedRunnerFiltered <- cl4.YoungAgedRunner %>% filter(p_val_YoungAgedRunner < 0.05/nrow(mgl))
+cl4.AgedRunnerAgedNonRunnerFiltered <- cl4.AgedRunnerAgedNonRunner %>% filter(p_val_AgedRunnerAgedNonRunner < 0.05/nrow(mgl))
+
+
+gene <- c(cl0.YoungAgedNonRunnerFiltered$gene, cl0.YoungAgedRunnerFiltered$gene, cl0.AgedRunnerAgedNonRunnerFiltered$gene,
+          cl1.YoungAgedNonRunnerFiltered$gene, cl1.YoungAgedRunnerFiltered$gene, cl1.AgedRunnerAgedNonRunnerFiltered$gene,
+          cl2.YoungAgedNonRunnerFiltered$gene, cl2.YoungAgedRunnerFiltered$gene, cl2.AgedRunnerAgedNonRunnerFiltered$gene,
+          cl3.YoungAgedNonRunnerFiltered$gene, cl3.YoungAgedRunnerFiltered$gene, cl3.AgedRunnerAgedNonRunnerFiltered$gene, 
+          cl4.YoungAgedNonRunnerFiltered$gene, cl4.YoungAgedRunnerFiltered$gene, cl4.AgedRunnerAgedNonRunnerFiltered$gene)
+
+comp <- c(rep('Young\nAged Non-Runner', length(cl0.YoungAgedNonRunnerFiltered$gene)),
+          rep('Young\nAged Runner', length(cl0.YoungAgedRunnerFiltered$gene)),
+          rep('Aged Runner\nAged Non-Runner', length(cl0.AgedRunnerAgedNonRunnerFiltered$gene)),
+          rep('Young\nAged Non-Runner', length(cl1.YoungAgedNonRunnerFiltered$gene)),
+          rep('Young\nAged Runner', length(cl1.YoungAgedRunnerFiltered$gene)),
+          rep('Aged Runner\nAged Non-Runner', length(cl1.AgedRunnerAgedNonRunnerFiltered$gene)),
+          rep('Young\nAged Non-Runner', length(cl2.YoungAgedNonRunnerFiltered$gene)),
+          rep('Young\nAged Runner', length(cl2.YoungAgedRunnerFiltered$gene)),
+          rep('Aged Runner\nAged Non-Runner', length(cl2.AgedRunnerAgedNonRunnerFiltered$gene)),
+          rep('Young\nAged Non-Runner', length(cl3.YoungAgedNonRunnerFiltered$gene)),
+          rep('Young\nAged Runner', length(cl3.YoungAgedRunnerFiltered$gene)),
+          rep('Aged Runner\nAged Non-Runner', length(cl3.AgedRunnerAgedNonRunnerFiltered$gene)),
+          rep('Young\nAged Non-Runner', length(cl4.YoungAgedNonRunnerFiltered$gene)),
+          rep('Young\nAged Runner', length(cl4.YoungAgedRunnerFiltered$gene)),
+          rep('Aged Runner\nAged Non-Runner', length(cl4.AgedRunnerAgedNonRunnerFiltered$gene)))
+comp <- factor(comp, levels = c('Aged Runner\nAged Non-Runner', 'Young\nAged Runner', 'Young\nAged Non-Runner'))
+
+cluster <- c(rep('Cluster 0', length(cl0.YoungAgedNonRunnerFiltered$gene) + 
+                   length(cl0.YoungAgedRunnerFiltered$gene) +length(cl0.AgedRunnerAgedNonRunnerFiltered$gene)),
+             rep('Cluster 1', length(cl1.YoungAgedNonRunnerFiltered$gene) + 
+                   length(cl1.YoungAgedRunnerFiltered$gene) +length(cl1.AgedRunnerAgedNonRunnerFiltered$gene)),
+             rep('Cluster 2', length(cl2.YoungAgedNonRunnerFiltered$gene) + 
+                   length(cl2.YoungAgedRunnerFiltered$gene) +length(cl2.AgedRunnerAgedNonRunnerFiltered$gene)),
+             rep('Cluster 3', length(cl3.YoungAgedNonRunnerFiltered$gene) + 
+                   length(cl3.YoungAgedRunnerFiltered$gene) +length(cl3.AgedRunnerAgedNonRunnerFiltered$gene)),
+             rep('Cluster 4', length(cl4.YoungAgedNonRunnerFiltered$gene) + 
+                   length(cl4.YoungAgedRunnerFiltered$gene) +length(cl4.AgedRunnerAgedNonRunnerFiltered$gene)))  
+
+cl <- tibble(gene,comp,cluster,color = gene %in% youngAgedNonRunner$gene)
+order <- names(table(cl$gene)[order(table(cl$gene),decreasing = T)])
+cl$gene <- factor(cl$gene, levels = order)
+
+pl <- ggplot(cl, aes(x=comp, y=gene, group=cluster, col = comp)) + 
+  geom_point() + 
+  facet_grid(. ~ cluster, labeller = ) +
+  theme_linedraw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        strip.text.x = element_text(size = 12, face = "bold.italic"),
+        axis.text.x.bottom = element_blank(),
+        legend.position = 'bottom') +
+  xlab('DEG identifies between comparisons') + ylab('') +
+  scale_color_manual(values = c('#6e2d91', '#adc6d6', '#a7b116'), 
+                     label = c('Aged Runner Compared to\nAged Non-Runner\n'
+                               ,'Young Compared to\nAged Non-Runner\n',
+                               'Young Compared to\nAged Runner'),
+                     name = '')
+#Might be more interesting to compare cell proportions between experimental conditions:
+mgl.seurat$Experimental_Group[which(mgl.seurat$Experimental_Group == 'Young')] <- 'Young Runner'
+
+mgl.seurat$proper_exp_group <- mgl.seurat$Experimental_Group
+mgl.seurat$proper_exp_group[which(mgl.seurat$proper_exp_group == 'Aged Non-Runner')] <- 'Aged SED'
+mgl.seurat$proper_exp_group[which(mgl.seurat$proper_exp_group == 'Young Runner')] <- 'Young SED'
+mgl.seurat$proper_exp_group[which(mgl.seurat$proper_exp_group == 'Aged Runner')] <- 'Aged RUN'
+
+mgl.seurat$proper_exp_group <- factor(mgl.seurat$proper_exp_group, levels = c('Young SED', 'Aged RUN', 'Aged SED'))
+
+cluster_name <- as.character(mgl.seurat$seurat_clusters)
+cluster_name[which(cluster_name == '0')] <- 'Cluster 0:\nHomeostatic Microglia'
+cluster_name[which(cluster_name == '1')] <- 'Cluster 1:\nInflammatory Microglia'
+cluster_name[which(cluster_name == '2')] <- 'Cluster 2:\nDisease Associated Microglia'
+cluster_name[which(cluster_name == '3')] <- 'Cluster 3:\nBorder Associated Macrophages'
+cluster_name[which(cluster_name == '4')] <- 'Cluster 4:\nUnknown microglia subtype'
+mgl.seurat$cluster_name <- cluster_name
+umap_mgl <- DimPlot(mgl.seurat, reduction = "umap", split.by =  'proper_exp_group', group.by = 'cluster_name') + ggtitle('') + scale_color_manual(values = c('#16B56B', '#929704', '#F35E5A', '#E1EDC5', '#149DEF'))
+ggsave(umap_mgl, filename = '../Results/PaperInvestigation/Figure5_A.pdf', width = 14, height = 14, dpi = 300)
+mgl.seurat$proper_exp_group <- factor(mgl.seurat$proper_exp_group, levels = c('Young SED', 'Aged RUN', 'Aged SED'))
+C <- ggplot(C$data, aes(y=percent, x = factor(grouping,levels = c('Young_R2', 'Aged_R2', 'Aged_NR2')))) +
+  geom_bar(aes(fill = label, col = I('black')), stat = "identity") +
+  scale_fill_manual(values = col) +
+  xlab('') + ylab('') +
+  theme_classic()+
+  theme(legend.position = "left", legend.text = element_text(size = 14),
+        axis.line = element_line(size = .8),
+        axis.text = element_text(size=12)) +
+  scale_x_discrete(labels=c("Aged_NR2" = "Aged\nSED", "Aged_R2" = "Aged\nRUN", "Young_R2" = "Young\nSED")) +
+  guides(fill=guide_legend(title=""))
+
+pl <-  dittoSeq::dittoBarPlot(mgl.seurat, var = 'cluster_name', group.by = 'proper_exp_group', main = '')
+pl <- ggplot(pl$data, aes(y=percent, x = factor(grouping,levels = c('Young SED', 'Aged RUN', 'Aged SED')))) +
+     geom_bar(aes(fill = label, col = I('black')), stat = "identity")  +
+  xlab('') + ylab('') +
+  scale_fill_manual(values = c('#16B56B', '#929704', '#F35E5A', '#E1EDC5', '#149DEF')) + 
+  theme_classic()+
+  theme(legend.position = "left", legend.text = element_text(size = 14),
+        axis.line = element_line(size = .8),
+        axis.text = element_text(size=12)) +
+  guides(fill=guide_legend(title=""))
+
+#Create plot D:
+prop_mgl_young.aged.non.runner <- sc_utils(mgl.seurat)
+prop_mgl_young.aged.runner <- sc_utils(mgl.seurat)
+prop_mgl_aged.runner.aged.non.runner <- sc_utils(mgl.seurat)
+
+prop_mgl_young.aged.non.runner <- permutation_test(prop_mgl_young.aged.non.runner, cluster_identity = "seurat_clusters",
+                                               sample_1 = "Young Runner", n_permutations = 100000,  sample_2 = "Aged Non-Runner",
+                                               sample_identity = "Experimental_Group")
+prop_mgl_young.aged.runner <- permutation_test(prop_mgl_young.aged.runner, cluster_identity = "seurat_clusters",
+                                               sample_1 = "Young Runner", n_permutations = 10000, sample_2 = "Aged Runner",
+                                               sample_identity = "Experimental_Group")
+prop_mgl_aged.runner.aged.non.runner <- permutation_test(prop_mgl_aged.runner.aged.non.runner, cluster_identity = "seurat_clusters",
+                                               sample_1 = "Aged Runner", n_permutations = 10000, sample_2 = "Aged Non-Runner",
+                                               sample_identity = "Experimental_Group")
+
+mgl_prop_p1 <- permutation_plot(prop_mgl_young.aged.non.runner, order_clusters = F, log2FD_threshold = log2(2)) +
+  theme(legend.position = '') + xlab('')
+mgl_prop_p2 <- permutation_plot(prop_mgl_young.aged.runner, order_clusters = F, log2FD_threshold = log2(2)) +
+  theme(legend.position = '') + xlab('') + theme(axis.text.y = element_blank())
+mgl_prop_p3 <-permutation_plot(prop_mgl_aged.runner.aged.non.runner, order_clusters = F, log2FD_threshold = log2(2)) +
+  theme(legend.position = c(.4,1), legend.box.background = element_rect(colour = "black"), 
+        legend.title = element_blank(), legend.text = element_text(size = 10), 
+        legend.key.size = unit(.9, "lines")) + xlab('') + theme(axis.text.y = element_blank())
+  
+
+mgl_prop <- plot_grid(mgl_prop_p1 + ggtitle('Young SED/Aged SED'),
+                      mgl_prop_p2 + ggtitle('Young SED/Aged RUN'),
+                      mgl_prop_p3 + ggtitle('Aged RUN/Aged SED'),
+                      ncol = 3)
+
+# Heatmap:
+mgl.seurat <- mgl.seurat[-which(rownames(mgl.seurat) == 'Malat1'),]
+Idents(mgl.seurat) <- mgl.seurat$seurat_clusters
+markers <- FindAllMarkers(mgl.seurat)
+top10 <- markers %>% group_by(cluster) %>% top_n(n = 10, wt = avg_log2FC)
+hmp <- DoHeatmap(mgl.seurat, features = top10$gene)
+hmp.gg <- ggplotify::as.ggplot(DoHeatmap(mgl.seurat, features = top10$gene))
+ggsave(hmp.gg, filename = '../Results/PaperInvestigation/Figure5_B.pdf', width = 14, height = 14, dpi = 300)
+# Pathway plot:
+markers.filtered <- markers %>% filter(p_val < 0.05/(nrow(mgl)*5))
+markers.cl4 <- markers %>% filter(cluster == 4) %>% filter(p_val < 0.05/(nrow(mgl))) %>% arrange(p_val)
+write.csv(markers.cl4[1:100,], file = '../Results/PaperInvestigation/Temp/Markers_cluster4.csv', quote = F, row.names = F)
+
+#Cluster 0:
+cl0.markers <- markers.filtered %>% filter(cluster == 0) %>% pull(gene)
+cl0.reactome <- gost(query = cl0.markers,organism = "mmusculus",correction_method = 'bonferroni', 
+                     significant = T, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+cl0.reactome <- cl0.reactome$result
+#Cluster 1:
+cl1.markers <- markers.filtered %>% filter(cluster == 1) %>% pull(gene)
+cl1.reactome <- gost(query = cl1.markers,organism = "mmusculus",correction_method = 'bonferroni', 
+                     significant = T, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+cl1.reactome <- cl1.reactome$result
+#Cluster 2:
+cl2.markers <- markers.filtered %>% filter(cluster == 2) %>% pull(gene)
+cl2.reactome <- gost(query = cl2.markers,organism = "mmusculus",correction_method = 'bonferroni', 
+                     significant = T, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+cl2.reactome <- cl2.reactome$result
+#Cluster 3:
+cl3.markers <- markers.filtered %>% filter(cluster == 3) %>% pull(gene)
+cl3.reactome <- gost(query = cl3.markers,organism = "mmusculus",correction_method = 'bonferroni', 
+                     significant = T, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+cl3.reactome <- cl3.reactome$result
+#Cluster 4:
+cl4.markers <- markers.filtered %>% filter(cluster == 4) %>% pull(gene)
+cl4.reactome <- gost(query = cl4.markers,organism = "mmusculus",correction_method = 'bonferroni', 
+                     significant = T, sources=c('WP'), domain_scope = 'custom', custom_bg = rownames(mgl))
+cl4.reactome <- cl4.reactome$result
+
+
+cl0.reactome <- cl0.reactome %>% filter(term_name != 'WIKIPATHWAYS') %>% dplyr::select(term_name, p_value) %>% 
+  mutate(cluster = 0)
+cl1.reactome <- cl1.reactome %>% filter(term_name != 'WIKIPATHWAYS') %>% dplyr::select(term_name, p_value) %>%
+  mutate(cluster = 1)
+cl2.reactome <- cl2.reactome %>% filter(term_name != 'WIKIPATHWAYS') %>% dplyr::select(term_name, p_value) %>%
+  mutate(cluster = 2)
+cl3.reactome <- cl3.reactome %>% filter(term_name != 'WIKIPATHWAYS') %>% dplyr::select(term_name, p_value) %>%
+  mutate(cluster = 3)
+cl4.reactome <- cl4.reactome %>% filter(term_name != 'WIKIPATHWAYS') %>% dplyr::select(term_name, p_value) %>%
+  mutate(cluster = 4)
+ 
+cl.reactome <- rbind(cl0.reactome, cl1.reactome, cl2.reactome,
+                     cl3.reactome, cl4.reactome)
+cl.reactome$cluster <- as.factor(cl.reactome$cluster)
+
+order <- names(table(cl.reactome$term_name))[order(table(cl.reactome$term_name), decreasing = F)]
+
+
+order <- c("Calcium Regulation in the Cardiac Cell", "PPAR signaling pathway", "Primary Focal Segmental Glomerulosclerosis FSGS","Endochondral Ossification",  "Complement Activation, Classical Pathway", "Prostaglandin Synthesis and Regulation", "Type II interferon signaling (IFNG)", "IL-5 Signaling Pathway", "Microglia Pathogen Phagocytosis Pathway", "mRNA processing", "EGFR1 Signaling Pathway","Apoptosis", "Lung fibrosis", "White fat cell differentiation", "Novel Jun-Dmp1 Pathway", "Oxidative Stress and Redox Pathway", "Selenium metabolism/Selenoproteins" ,"Glycolysis and Gluconeogenesis", "Translation Factors", "Adipogenesis genes", "Chemokine signaling pathway", "Iron Homeostasis","TGF Beta Signaling Pathway", "Macrophage markers","MAPK signaling pathway", "Spinal Cord Injury", "TYROBP Causal Network","Oxidative phosphorylation", "Electron Transport Chain")
+
+cl.reactome$term_name <- factor(cl.reactome$term_name, levels = order)
+
+cl.plot <- ggplot(cl.reactome) +
+  geom_bar(aes(x = -log10(p_value), y = term_name, fill = cluster), alpha = .8, 
+           stat="identity", col = 'black') +
+  geom_vline(xintercept = -log10(0.05), lty = 'dashed', col = 'black') +
+  scale_fill_manual(values = c('#F35E59','#929704','#16B56B','#159FF2','#DF48EF')) +
+  theme_linedraw() +ylab('')
+
+# Put all plot together
+
+  
+AB <- plot_grid(umap_mgl, hmp, labels = c('A', 'B'), ncol = 1, rel_heights = c(.4,1))
+# p <- plot_grid(AB, pl, nrow = 1, rel_heights = c(1,1), labels = c('', ''))
+p2 <- plot_grid(pl, cl.plot, nrow =2, rel_heights = c(.7,1), labels = c('C','D'))
+p <- plot_grid(AB, p2, nrow = 1, rel_heights = c(1,1), labels = c('', ''))
+
+ABCDall <- plot_grid(AB1, AB2, AB3, AB4, AB5, nrow = 5)
+ggsave(ABCDall, filename = '../Results/PaperInvestigation/Figure3Supp.png', width = 14, height = 14, dpi = 300, units = 'in')
+
+#Part E of the figure:
+
+# df_micro$avg_log2FC_youngAgedNonRunner
+
+avg_lm <- list(
+   YoungAgedNonRunner_YoungAgedRunner = lm(df_micro$avg_log2FC_youngAgedRunner ~ df_micro$avg_log2FC_youngAgedNonRunner),
+   YoungAgedNonRunner_AgedRunnerAgedNonRunner = lm(df_micro$avg_log2FC_agedRunnerAgedNonRunner ~ df_micro$avg_log2FC_youngAgedNonRunner),
+   YoungAgedRunner_AgedRunnerAgedNonRunner = lm(df_micro$avg_log2FC_agedRunnerAgedNonRunner ~ df_micro$avg_log2FC_youngAgedRunner)
+)
+
+coef <- c(
+  #Cluster 0:
+  format(unname(coef(cl0_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(avg_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  #Cluster 1:
+  format(unname(coef(cl1_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(avg_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  #Cluster 2:
+  format(unname(coef(cl2_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(avg_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  #Cluster 3:
+  format(unname(coef(cl3_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(avg_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  #Cluster 4:
+  format(unname(coef(cl4_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(avg_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3))
+
+cluster <- c( 'Cluster 0:\nHomeostatic Microglia', 'Cluster 0:\nHomeostatic Microglia', 
+             'Cluster 1:\nInflammatory Microglia', 'Cluster 1:\nInflammatory Microglia',
+             'Cluster 2:\nDisease Associated Microglia', 'Cluster 2:\nDisease Associated Microglia',
+              'Cluster 3:\nBorder Associated Macrophages', 'Cluster 3:\nBorder Associated Macrophages',
+              'Cluster 4:\nUnknown microglia subtype', 'Cluster 4:\nUnknown microglia subtype') 
+
+comp <- c( 'Young SED/Aged SED\nVS\nYoung SED/Aged RUN',
+           'Young SED/Aged SED\nVS\nYoung SED/Aged RUN',
+           'Young SED/Aged SED\nVS\nYoung SED/Aged RUN',
+           'Young SED/Aged SED\nVS\nYoung SED/Aged RUN',
+           'Young SED/Aged SED\nVS\nYoung SED/Aged RUN',
+           'Young SED/Aged SED\nVS\nYoung SED/Aged RUN',
+           'Young SED/Aged SED\nVS\nYoung SED/Aged RUN',
+           'Young SED/Aged SED\nVS\nYoung SED/Aged RUN',
+           'Young SED/Aged SED\nVS\nYoung SED/Aged RUN',
+           'Young SED/Aged SED\nVS\nYoung SED/Aged RUN')
+
+sd <- c(
+  #Cluster 0:
+  format(unname(summary(cl0_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(unname(summary(avg_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  #Cluster 1
+  format(unname(summary(cl1_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(unname(summary(avg_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  #Cluster 2
+  format(unname(summary(cl2_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(unname(summary(avg_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  #Cluster 3:      
+  format(unname(summary(cl3_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(unname(summary(avg_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  #Cluster 4:
+  format(unname(summary(cl4_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(unname(summary(avg_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3))
+
+identity <- c('Cluster 0',  'Average',
+              'Cluster 1',  'Average',
+              'Cluster 2',  'Average',
+              'Cluster 3',  'Average',
+              'Cluster 4',  'Average')
+
+df <- tibble(coef = as.numeric(coef),
+             sd = as.numeric(sd),
+             cluster, comp, identity)
+
+AB <- plot_grid(umap_mgl, hmp, labels = c('A', 'B'), ncol = 1, rel_heights = c(.4,1))
+p2 <- plot_grid(pl, cl.plot, nrow =2, rel_heights = c(.7,1), labels = c('C','D'))
+p <- plot_grid(AB, p2, nrow = 1, rel_heights = c(1,1), labels = c('', ''))
+
+top <- plot_grid(umap_mgl + theme(legend.position = 'None'), pl , labels = c('A', 'B'))
+mid <- ggplot(df, aes(x = comp, y = coef)) +
+  facet_wrap(. ~ cluster, nrow = 1) + ylim(0,1) +
+  geom_pointrange(aes(ymin = coef - sd, ymax = coef + sd, col = identity)) +
+  theme_linedraw() +
+  theme(axis.text.x = element_blank(),
+        strip.text.x = element_text(size = 12, face = "bold.italic")) + xlab('') + ylab('') +
+  labs(color = "") +
+  scale_color_manual(values = c('#F8931F', '#f35e5a', '#929705', '#19b56b', '#149ff2', '#df49f0')) +
+  theme(legend.position = 'none')
+bot <- plot_grid(hmp, plot_grid(no.bam.dotplot, no.bam.dotplot.hammond.run, nrow = 2, labels = c('F', 'G')))
+
+
+fin <- plot_grid(top, 
+                 mid,
+                 plot_grid('',bot, rel_widths = c(.1,1)),
+                 nrow = 3, rel_heights = c(.5,.5,1), labels = c('','C', ''))
+ggsave(fin, filename = '../Results/PaperInvestigation/Figure4.png', height = 14, width = 14, dpi = 300, units = 'in')
+# ggsave(fin, filename = '../Results/PaperInvestigation/Figure4.pdf', height = 14, width = 14, dpi = 300, units = 'in')
+
+
+
+C_noBAM <- c()
+
+noBAM_avg <- lm(no.bam.df.hammond.run$avg_log2FC.aged.run ~ no.bam.df.hammond.run$avg_log2FC)
+
+
+coef.no.bam <- c(
+  #Cluster 0:
+  format(unname(coef(cl0_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(noBAM_avg)[2]), digit = 3),
+  #Cluster 1:
+  format(unname(coef(cl1_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(noBAM_avg)[2]), digit = 3),
+  #Cluster 2:
+  format(unname(coef(cl2_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(noBAM_avg)[2]), digit = 3),
+  #Cluster 3:
+  format(unname(coef(cl3_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(noBAM_avg)[2]), digit = 3),
+  #Cluster 4:
+  format(unname(coef(cl4_lm$YoungAgedNonRunner_YoungAgedRunner)[2]), digit = 3),
+  format(unname(coef(noBAM_avg)[2]), digit = 3))
+
+sd.no.bam <- c(
+  #Cluster 0:
+  format(unname(summary(cl0_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(summary(noBAM_avg)$coefficients[2,][2], digit = 3),
+  #Cluster 1
+  format(unname(summary(cl1_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(summary(noBAM_avg)$coefficients[2,][2], digit = 3),
+  #Cluster 2
+  format(unname(summary(cl2_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(summary(noBAM_avg)$coefficients[2,][2], digit = 3),
+  #Cluster 3:      
+  format(unname(summary(cl3_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(summary(noBAM_avg)$coefficients[2,][2], digit = 3),
+  #Cluster 4:
+  format(unname(summary(cl4_lm$YoungAgedNonRunner_YoungAgedRunner)$coefficients[2,][2]), digits = 3),
+  format(summary(noBAM_avg)$coefficients[2,][2], digit = 3))
+
+df.no.bam <- tibble(coef = as.numeric(coef.no.bam),
+             sd = as.numeric(sd.no.bam),
+             cluster, comp, identity)
+df.no.bam <- df.no.bam %>% filter(cluster != 'Cluster 3:\nBorder Associated Macrophages')
+
+mid.no.bam <- ggplot(df.no.bam, aes(x = comp, y = coef)) +
+  facet_wrap(. ~ cluster, nrow = 1) + ylim(0,1) +
+  geom_pointrange(aes(ymin = coef - sd, ymax = coef + sd, col = identity)) +
+  theme_linedraw() +
+  theme(axis.text.x = element_blank(),
+        strip.text.x = element_text(size = 12, face = "bold.italic")) + xlab('') + ylab('') +
+  labs(color = "") +
+  scale_color_manual(values = c('#F8931F', '#f35e5a', '#929705', '#19b56b', '#df49f0')) +
+  theme(legend.position = 'none', 
+        strip.background =element_rect(fill="white"),
+        strip.text = element_text(colour = 'black'))
+
+
+BAM_plot <- ggplot(df %>% filter(cluster == 'Cluster 3:\nBorder Associated Macrophages', identity == 'Cluster 3') %>% 
+                                   mutate(cluster = 'Border Associated Macrophages'), aes(x = comp, y = coef)) +
+  facet_wrap(. ~ cluster, nrow = 1) + ylim(0,1) +
+  geom_pointrange(aes(ymin = coef - sd, ymax = coef + sd, col = identity)) +
+  theme_linedraw() +
+  theme(axis.text.x = element_blank(),
+        strip.text.x = element_text(size = 12, face = "bold.italic")) + xlab('') + ylab('') +
+  labs(color = "") +
+  scale_color_manual(values = c('#149ff2', '#df49f0')) +
+  theme(legend.position = 'none', 
+        strip.background =element_rect(fill="white"),
+        strip.text = element_text(colour = 'black'))
+
+
+top <- plot_grid(umap_mgl + theme(legend.position = 'None'), pl + theme(legend.position = 'None'), labels = c('A', 'B'))
+mid <- plot_grid(mid.no.bam, BAM_plot, get_legend(pl), rel_widths = c(1,.3,.5), ncol = 3, labels = c('C', 'D', ''))
+bot <- plot_grid(plot_grid(hmp + theme(axis.text = element_text(size = 15)), rel_widths = c(.2,1), labels = c('E', 'F')),
+                 plot_grid(no.bam.dotplot + theme(axis.title = element_text(size = 15)),
+                                no.bam.dotplot.hammond.run + theme(axis.title = element_text(size = 15)),
+                                nrow = 1, labels = c('F', 'G')),
+                 labels = c('','', ''), nrow = 2, rel_heights = c(1,.5))
+
+
+fin <- plot_grid(top, 
+                 mid,
+                 plot_grid(bot,'', rel_widths = c(1,.1), nrow = 1),
+                 nrow = 3, rel_heights = c(.5,.25,1))
+ggsave(fin, filename = '../Results/PaperInvestigation/Figure4temp.png', height = 26, width = 21, dpi = 300, units = 'in')
+ggsave(fin, filename = '../Results/PaperInvestigation/Figure4temp.pdf', height = 26, width = 21, dpi = 300, units = 'in')
+
+library(sceasy)
+library(reticulate)
+use_condaenv('stlearn')
+
+DefaultAssay(mgl.seurat) 
+x <- RenameAssays(mgl.seurat, originalexp = 'RNA') 
+x[['UMAP']] <- NULL
+sceasy::convertFormat(obj = x, from = 'seurat', to = 'anndata', outFile = '../Results/RNA_velocity/mgl.h5ad')
+```
+
+```{r supp figure 3}
+# Exclude the genes already plotted in the previous fiure:
+sup3_geneset <- as.vector(no.bam.df.exp %>% filter(pathway_belonging == 0) %>% pull(gene))
+# Make the plot with all microglial subset:
+df_micro_copy <- df_micro
+df_micro_copy$gene <- factor(df_micro_copy$gene, levels = df_micro_copy %>% arrange(avg_log2FC_youngAgedNonRunner) %>% pull(gene))
+# Get the plot for all the genes downregulated:
+ggplot(df_micro_copy %>% filter(gene %in% sup3_geneset, avg_log2FC_youngAgedNonRunner < 0)) +
+  geom_bar(aes(y= gene, x = avg_log2FC_youngAgedNonRunner), stat = "identity", fill = '#A2A3A3') +
+  geom_bar(aes(y= gene, x = avg_log2FC_youngAgedRunner), stat = "identity", fill = col2) +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') +
+  theme(text = element_text(size=12), plot.title = element_text(hjust = 0.5, size = 15), 
+        axis.title.x = element_text(size = 15), axis.text = element_text(size=12)) -> FCplot_allMicrogliaDown
+# Get the plot for all the genes upregulated:
+ggplot(df_micro_copy %>% filter(gene %in% sup3_geneset, avg_log2FC_youngAgedNonRunner > 0)) +
+  geom_bar(aes(y= gene, x = avg_log2FC_youngAgedNonRunner), stat = "identity", fill = '#A2A3A3') +
+  geom_bar(aes(y= gene, x = avg_log2FC_youngAgedRunner), stat = "identity", fill = col2) +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') +
+  theme(text = element_text(size=12), plot.title = element_text(hjust = 0.5, size = 15), 
+        axis.title.x = element_text(size = 15), axis.text = element_text(size=12)) -> FCplot_allMicrogliaUp
+FCplot_allMicroglia <- plot_grid(FCplot_allMicrogliaDown, FCplot_allMicrogliaUp)
+ggsave(FCplot_allMicroglia, filename= '../Results/PaperInvestigation/SupFigure3AllMicroglia.pdf', width = 14, height = 14, dpi = 300)
+# Make the plot without the BAM:
+# Get the plot without BAM with only downregulated genes:
+ggplot(no.bam.df.exp %>% filter(gene %in% sup3_geneset, avg_log2FC.aged.sed < 0)) +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.sed), stat = "identity", fill = '#A2A3A3') +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.run), stat = "identity", fill = col2) +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') +
+  theme(text = element_text(size=12), plot.title = element_text(hjust = 0.5, size = 15), 
+        axis.title.x = element_text(size = 15), axis.text = element_text(size=12)) -> FCplot_noBAMDown
+# Get the plot without BAM with only upregulated genes:
+ggplot(no.bam.df.exp %>% filter(gene %in% sup3_geneset, avg_log2FC.aged.sed > 0)) +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.sed), stat = "identity", fill = '#A2A3A3') +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.run), stat = "identity", fill = col2) +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') +
+  theme(text = element_text(size=12), plot.title = element_text(hjust = 0.5, size = 15), 
+        axis.title.x = element_text(size = 15), axis.text = element_text(size=12)) -> FCplot_noBAMUp
+FCplot_noBAM <- plot_grid(FCplot_noBAMDown, FCplot_noBAMUp)
+ggsave(FCplot_noBAM, filename= '../Results/PaperInvestigation/SupFigure3NoBAM.pdf', width = 14, height = 14, dpi = 300)
+# All genes:
+sup3_geneset <- as.vector(no.bam.df.exp %>% pull(gene))
+# Make the plot with all microglial subset:
+df_micro_copy <- df_micro
+df_micro_copy$gene <- factor(df_micro_copy$gene, levels = df_micro_copy %>% arrange(avg_log2FC_youngAgedNonRunner) %>% pull(gene))
+# Get the plot for all the genes downregulated:
+
+
+ggplot(downreg %>% filter(avg_log2FC.aged.sed < 0)) +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.sed), stat = "identity", fill = '#A2A3A3') +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.run), stat = "identity", fill = col2) +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') +
+  theme(text = element_text(size=12), plot.title = element_text(hjust = 0.5, size = 15), 
+        axis.title.x = element_text(size = 15), axis.text = element_text(size=12)) -> FCplot_allMicrogliaDown
+# Get the plot for all the genes upregulated:
+ggplot(upreg %>% filter(avg_log2FC.aged.sed > 0)) +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.sed), stat = "identity", fill = '#A2A3A3') +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.run), stat = "identity", fill = col2) +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') +
+  theme(text = element_text(size=12), plot.title = element_text(hjust = 0.5, size = 15), 
+        axis.title.x = element_text(size = 15), axis.text = element_text(size=12)) -> FCplot_allMicrogliaUp
+FCplot_allMicroglia <- plot_grid(FCplot_allMicrogliaDown, FCplot_allMicrogliaUp)
+ggsave(FCplot_allMicroglia, filename= '../Results/PaperInvestigation/SupFigure3AllMicrogliaAllGenes.pdf', width = 14, height = 14, dpi = 300)
+# Make the plot without the BAM:
+# Get the plot without BAM with only downregulated genes:
+ggplot(no.bam.df.exp %>% filter(avg_log2FC.aged.sed <= 0)) +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.sed), stat = "identity", fill = '#A2A3A3') +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.run), stat = "identity", fill = col2) +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') +
+  theme(text = element_text(size=12), plot.title = element_text(hjust = 0.5, size = 15), 
+        axis.title.x = element_text(size = 15), axis.text = element_text(size=12)) -> FCplot_noBAMDown
+# Get the plot without BAM with only upregulated genes:
+ggplot(no.bam.df.exp %>% filter(avg_log2FC.aged.sed > 0)) +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.sed), stat = "identity", fill = '#A2A3A3') +
+  geom_bar(aes(y= gene, x = avg_log2FC.aged.run), stat = "identity", fill = col2) +
+  theme_linedraw() + xlab('Average Log2 Fold Change') + ylab('') +
+  theme(text = element_text(size=12), plot.title = element_text(hjust = 0.5, size = 15), 
+        axis.title.x = element_text(size = 15), axis.text = element_text(size=12)) -> FCplot_noBAMUp
+FCplot_noBAM <- plot_grid(FCplot_noBAMDown, FCplot_noBAMUp)
+ggsave(FCplot_noBAM, filename= '../Results/PaperInvestigation/SupFigure3NoBAMAllgenes.pdf', width = 14, height = 14, dpi = 300)
+```
+
+```{r Sup fig 4}
+# Write rownames to the disk:
+# write.csv(rownames(assays(tCell)$counts[which(rowSums(assays(tCell)$counts) > 0),]),file = '../../../TcellGenesExpressed.csv')
+tCell.Seurat <- as.Seurat(agg[,which(agg$cell_type == 'T-cell')])
+tCell.Seurat <- ScaleData(tCell.Seurat, verbose = FALSE)
+tCell.Seurat <- FindVariableFeatures(tCell.Seurat)
+tCell.Seurat <- RunPCA(tCell.Seurat, npcs = 30, verbose = FALSE)
+tCell.Seurat <- RunUMAP(tCell.Seurat, reduction = "pca", dims = 1:30)
+tCell.Seurat <- FindNeighbors(tCell.Seurat, reduction = "pca", dims = 1:30)
+tCell.Seurat <- FindClusters(tCell.Seurat, resolution = 1)
+tCellFeatures <- c('Cd3g', 'Cd3d', 'Cd3e', 'Cd4', 'Cd8a', 'Cd5', 'Cd27', 'Cd28', 'Gzmb', 'Prf1')
+tCellNebulosa <- Nebulosa::plot_density(tCell.Seurat, tCellFeatures[4:5], reduction = 'umap')
+# Extract aged sedentary:
+tCellNebulosaSedentary <- Nebulosa::plot_density(tCell.Seurat[,tCell.Seurat$Experimental_Group == 'Aged_NR2'], tCellFeatures[4:5], reduction = 'umap')
+# Extract aged sedentary:
+tCellNebulosaRunner <- Nebulosa::plot_density(tCell.Seurat[,tCell.Seurat$Experimental_Group == 'Aged_R2'], tCellFeatures[4:5], reduction = 'umap')
+tCellSuppA <- tCellNebulosa/tCellNebulosaSedentary/tCellNebulosaRunner
+
+tCellRow1.1 <- Nebulosa::plot_density(tCell.Seurat, row1[1:2], reduction = 'umap')
+tCellRow1.2 <- Nebulosa::plot_density(tCell.Seurat, row1[3:4], reduction = 'umap')
+tCellRow2.1 <- Nebulosa::plot_density(tCell.Seurat, row2[1:2], reduction = 'umap')
+tCellRow2.2 <- Nebulosa::plot_density(tCell.Seurat, row2[3:4], reduction = 'umap')
+tCellRow3.1 <- Nebulosa::plot_density(tCell.Seurat, row3[1:2], reduction = 'umap')
+tCellRow3.2 <- Nebulosa::plot_density(tCell.Seurat, row3[3:4], reduction = 'umap')
+tCellRow4.1 <- Nebulosa::plot_density(tCell.Seurat, row4[1:2], reduction = 'umap')
+tCellRow4.2 <- Nebulosa::plot_density(tCell.Seurat, row4[3:4], reduction = 'umap')
+tCellRow5.1 <- Nebulosa::plot_density(tCell.Seurat, row5[1:2], reduction = 'umap')
+tCellRow5.2 <- Nebulosa::plot_density(tCell.Seurat, row5[3:4], reduction = 'umap')
+tCellRow5alt.1 <- Nebulosa::plot_density(tCell.Seurat, row5Alt[1:2], reduction = 'umap')
+tCellRow5alt.2 <- Nebulosa::plot_density(tCell.Seurat, row5Alt[3:4], reduction = 'umap')
+# Merge the plots
+tCellRow1 <- plot_grid(tCellRow1.1, tCellRow1.2, nrow = 1)
+tCellRow2 <- plot_grid(tCellRow2.1, tCellRow2.2, nrow = 1)
+tCellRow3 <- plot_grid(tCellRow3.1, tCellRow3.2, nrow = 1)
+tCellRow4 <- plot_grid(tCellRow4.1, tCellRow4.2, nrow = 1)
+tCellRow5 <- plot_grid(tCellRow5.1, tCellRow5.2, nrow = 1)
+tCellRow5alt <- plot_grid(tCellRow5alt.1,tCellRow5alt.2, nrow = 1)
+
+A <- (tCellNebulosa/tCellNebulosaSedentary/tCellNebulosaRunner)
+B <- (tCellRow1/tCellRow2/tCellRow3/tCellRow4/tCellRow5)
+Balt <- (tCellRow1/tCellRow2/tCellRow3/tCellRow4/tCellRow5alt)
+AB <- plot_grid(A,B, rel_heights = c(.8,1), nrow = 2, labels = 'auto')
+ABalt <- plot_grid(A,Balt, rel_heights = c(.8,1), nrow = 2, labels = 'auto')
+ggsave(plot = AB,filename = '../Results/PaperInvestigation/Adobe_format/SupFigure3.jpeg', width = 14, height = 14, units = 'in', dpi = 300)
+ggsave(plot = ABalt,filename = '../Results/PaperInvestigation/Adobe_format/SupFigure3Alt.jpeg', width = 14, height = 14, units = 'in', dpi = 300)
+```
+
